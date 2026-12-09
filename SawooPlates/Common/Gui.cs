@@ -128,7 +128,7 @@ public static class ImGuiUtils
     public static bool IconButton(string key, FontAwesomeIcon icon, string? tooltip = null, Vector2 size = default, bool disabled = false, bool active = false)
     {
         using var iconFont = ImRaii.PushFont(UiBuilder.IconFont);
-        if (!key.StartsWith("##")) key = "##" + key;
+        if (!key.StartsWith("##", StringComparison.Ordinal)) key = "##" + key;
 
         using var color = new ImRaii.ColorDisposable();
 

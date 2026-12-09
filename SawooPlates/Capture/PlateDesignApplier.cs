@@ -469,7 +469,7 @@ public sealed unsafe class PlateDesignApplier : IDisposable
             guide.Finished = true;
             log.Information("Edit Plate picks: {results}. Buttons: {buttons}",
                 string.Join(", ", guide.Results.Select(r => $"{r.Key}={r.Value}")),
-                string.Join("; ", GameClick.Describe(addon).Where(t => t.StartsWith("button"))));
+                string.Join("; ", GameClick.Describe(addon).Where(t => t.StartsWith("button", StringComparison.Ordinal))));
         }
 
         if (!guide.Parts.Position)

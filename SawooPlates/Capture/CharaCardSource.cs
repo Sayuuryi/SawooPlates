@@ -81,7 +81,7 @@ public sealed unsafe class CharaCardSource : IDisposable
                 return null;
 
             var contentId = capture.ContentId;
-            var entry = _captureService.Add(capture, () => GrabImage(contentId), manual);
+            var entry = _captureService.Add(capture, () => GrabImage(contentId));
 
             // the model (and so the gear list) can finish loading after the plate opens
             if (entry.Gear.Count == 0)

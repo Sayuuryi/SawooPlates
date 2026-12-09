@@ -1,6 +1,6 @@
-using SawooPlates.PortraitEditor.Utils;
 using Dalamud.Interface.Textures;
 using Lumina.Data.Files;
+using SawooPlates.PortraitEditor.Utils;
 using SawooPlates.Windows;
 
 namespace SawooPlates.Capture;

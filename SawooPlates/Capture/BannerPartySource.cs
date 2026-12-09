@@ -176,7 +176,7 @@ public sealed unsafe class BannerPartySource : IDisposable
                 DecorationKnown = false,
             };
 
-            return _captureService.Add(capture, () => GrabImage(source, index, name), manual);
+            return _captureService.Add(capture, () => GrabImage(source, index, name));
         }
         catch (Exception ex)
         {

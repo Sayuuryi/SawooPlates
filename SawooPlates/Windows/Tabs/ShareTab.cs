@@ -196,8 +196,6 @@ public sealed class ShareTab(
                 plateRenderer.DrawFitted(plate, preset, thumbnails, Guid.Empty, visualWidth);
             else
                 portraitPanel.DrawPortrait(preset, thumbnails, Guid.Empty, visualWidth / 0.6f); // portraits are 3:5
-
-            ImGui.TextColored(Ui.Dim, hasPortrait ? "The character shows in the game once it's applied." : "Your own portrait goes in the empty space.");
         }
 
         if (roomBeside)
@@ -320,8 +318,14 @@ public sealed class ShareTab(
 
         ImGui.SetNextWindowPos(ImGui.GetMainViewport().GetCenter(), ImGuiCond.Appearing, new Vector2(0.5f));
         using var popup = ImRaii.PopupModal(SavePopup, ImGuiWindowFlags.AlwaysAutoResize);
-        if (!popup || _saveTarget is not { Portrait: { } preset } target)
+        if (!popup)
             return;
+
+        if (_saveTarget is not { Portrait: { } preset } target)
+        {
+            ImGui.CloseCurrentPopup();
+            return;
+        }
 
         ImGui.TextUnformatted("Name:");
         ImGui.SetNextItemWidth(320 * Ui.Scale);

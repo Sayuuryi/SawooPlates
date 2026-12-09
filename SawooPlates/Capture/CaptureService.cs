@@ -79,7 +79,7 @@ public sealed class CaptureService : IDisposable
     /// Adds a capture to the history. <paramref name="grabImage"/> is called on the draw thread
     /// (retried for a few seconds while it returns null) to store the portrait image.
     /// </summary>
-    public CapturedPortrait Add(CapturedPortrait capture, Func<BgraImage?>? grabImage, bool manual)
+    public CapturedPortrait Add(CapturedPortrait capture, Func<BgraImage?>? grabImage)
     {
         var (result, entry, removed) = History.Add(capture, true, Settings.MaxHistorySize);
 

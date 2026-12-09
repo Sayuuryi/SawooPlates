@@ -42,7 +42,7 @@ public sealed class MainWindow : Window
         [
             new(Tab.Recent, "Recent", FontAwesomeIcon.History, "Plates and portraits you've seen lately.", recentTab.Draw),
             new(Tab.Presets, "Presets", FontAwesomeIcon.Th, "Your saved portraits, with tags and thumbnails.", presetsTab.Draw),
-            new(Tab.Share, "Share", FontAwesomeIcon.ShareAlt, "Portrait and plate codes, from and for ffxivcharacrad.xyz.", shareTab.Draw),
+            new(Tab.Share, "Share", FontAwesomeIcon.ShareAlt, "Codes and pictures, from and for ffxivcharacrad.xyz.", shareTab.Draw),
             new(Tab.Settings, "Settings", FontAwesomeIcon.Cog, "How Sawoo Plates looks and behaves.", settingsTab.Draw),
             new(Tab.About, "About", FontAwesomeIcon.InfoCircle, "Commands and links.", DrawAbout),
         ];

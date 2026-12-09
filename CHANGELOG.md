@@ -1,6 +1,8 @@
 # Changelog
 
-## [0.9.26.0]
+## [1.0.0.0]
+
+First stable release.
 
 ### Sharing (ffxivcharacrad.xyz)
 - Reads plate style codes (CCTC) as well as portrait codes (HTPS), the summary text the site copies, and the JSON files from the site

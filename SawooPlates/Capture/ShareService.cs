@@ -1,4 +1,3 @@
-using SawooPlates.PortraitEditor.Utils;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -8,6 +7,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using SawooPlates.Config;
 using SawooPlates.PortraitEditor;
 using SawooPlates.PortraitEditor.Services;
+using SawooPlates.PortraitEditor.Utils;
 
 namespace SawooPlates.Capture;
 
@@ -25,8 +25,7 @@ public sealed class ShareService(
     CaptureService captureService,
     CharaCardSource charaCard,
     PortraitActions actions,
-    PlateImageService plateImages,
-    BannerService banner)
+    PlateImageService plateImages)
 {
     public string ExportFolder => string.IsNullOrWhiteSpace(pluginConfig.ExportFolder)
         ? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SawooPlates")
@@ -175,7 +174,7 @@ public sealed class ShareService(
     /// <summary>The character in your open Portrait Editor, taken now, or null.</summary>
     public Func<BgraImage?> FromEditor()
     {
-        var image = banner.GetCurrentCharaViewImage();
+        var image = bannerService.GetCurrentCharaViewImage();
         return () => image;
     }
 

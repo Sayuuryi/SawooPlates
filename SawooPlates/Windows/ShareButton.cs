@@ -2,7 +2,7 @@ using SawooPlates.Capture;
 
 namespace SawooPlates.Windows;
 
-/// <summary>"Share" button with a menu: portrait code, plate style code, JSON, in the ffxivcharacrad.xyz formats.</summary>
+/// <summary>"Share" button with a menu: portrait code, plate style code, JSON and pictures, in the ffxivcharacrad.xyz formats.</summary>
 public sealed class ShareButton(ShareService share)
 {
     /// <param name="imagePath">The saved portrait image, for the plate picture.</param>
@@ -10,7 +10,7 @@ public sealed class ShareButton(ShareService share)
         bool frameKnown = true, bool decorationKnown = true)
     {
         var popup = $"##SharePopup{id}";
-        if (Ui.Button(FontAwesomeIcon.ShareAlt, "Share", tooltip: "Codes and JSON for ffxivcharacrad.xyz and Sawoo Plates."))
+        if (Ui.Button(FontAwesomeIcon.ShareAlt, "Share", tooltip: "Codes, JSON and pictures for ffxivcharacrad.xyz and Sawoo Plates."))
             ImGui.OpenPopup(popup);
 
         using var menu = ImRaii.Popup(popup);

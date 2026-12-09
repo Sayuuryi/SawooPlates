@@ -2,15 +2,15 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <!-- Manifest -->
   <PropertyGroup>
-    <Version>0.9.26.0</Version>
+    <Version>1.0.0.0</Version>
     <Name>Sawoo Plates</Name>
     <Author>Sayuuryi</Author>
-    <Punchline>A few extra tools for the Portrait Editor.</Punchline>
+    <Punchline>Portrait presets, Adventurer Plate designs and ffxivcharacrad.xyz codes.</Punchline>
     <!-- Fixed text shown in the plugin installer. Keep it as is across updates. -->
-    <Description>Adds a small menu bar to the Portrait Editor with preset codes, a preset library and finer camera controls.</Description>
+    <Description>Keeps the portraits and Adventurer Plates you see, saves your own as presets with thumbnails and tags, and puts a portrait or plate design on your character. Reads and writes the portrait codes, plate style codes and JSON files of ffxivcharacrad.xyz, and makes pictures of your plate to post there. In the Portrait Editor it adds a menu bar with preset codes, finer camera, eye and head controls and an alignment grid.</Description>
     <RepoUrl>https://github.com/Sayuuryi/SawooPlates</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/Sayuuryi/SawooPlates/main/SawooPlates/Assets/icon.png</IconUrl>
-    <Tags>portrait;portrait editor;preset;banner</Tags>
+    <Tags>portrait;portrait editor;adventurer plate;preset;banner</Tags>
   </PropertyGroup>
 
   <PropertyGroup>
