@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1.0]
+
+### Look
+- The menu bar over the Portrait Editor uses the new style: dark panel with the theme's accent, and the button of an open tool lit in the accent
+- Preset library, Advanced Edit, Advanced Import, alignment settings and their dialogs use the theme's colors
+- Over game windows a light theme turns dark, so text stays readable over the game's art
+
 ## [1.0.0.0]
 
 First stable release.

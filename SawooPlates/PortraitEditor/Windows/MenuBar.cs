@@ -16,6 +16,9 @@ namespace SawooPlates.PortraitEditor.Windows;
 
 public unsafe class MenuBar : SimpleWindow
 {
+    private IDisposable? _theme;
+    private IDisposable? _panel;
+
     private readonly MenuBarState _state;
     private readonly TextService _textService;
     private readonly ResetButton _resetButton;
@@ -72,6 +75,10 @@ public unsafe class MenuBar : SimpleWindow
 
     public override void PreDraw()
     {
+        // themed popups and dialogs; the bar itself is the dark panel used on every game window
+        _theme = SawooPlates.Windows.Theme.Push(spacing: false, overGame: true);
+        _panel = OverlayStyle.PushPanel();
+
         _state.SaveInitialPreset();
         UpdatePosition();
     }
@@ -144,5 +151,10 @@ public unsafe class MenuBar : SimpleWindow
 
         // keeps the menu bar behind other plugin windows, like the Portrait Editor it sits on
         base.PostDraw();
+
+        _panel?.Dispose();
+        _panel = null;
+        _theme?.Dispose();
+        _theme = null;
     }
 }

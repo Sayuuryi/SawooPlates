@@ -22,6 +22,7 @@ public abstract unsafe class Overlay : SimpleWindow, IDisposable, IOverlay
     private readonly MenuBarState _state;
 
     private readonly ImRaii.StyleDisposable _windowPadding = new();
+    private IDisposable? _theme;
 
     protected uint DefaultImGuiTextColor { get; set; }
 
@@ -110,6 +111,9 @@ public abstract unsafe class Overlay : SimpleWindow, IDisposable, IOverlay
 
     public override void PreDraw()
     {
+        // the theme's colors and corners; padding stays as is, since the overlay fills the editor's own area
+        _theme = SawooPlates.Windows.Theme.Push(spacing: false, overGame: true);
+
         DefaultImGuiTextColor = ImGui.GetColorU32(ImGuiCol.Text);
 
         if (!IsWindow)
@@ -129,6 +133,13 @@ public abstract unsafe class Overlay : SimpleWindow, IDisposable, IOverlay
     public override void Draw()
     {
         _windowPadding.Dispose();
+    }
+
+    public override void PostDraw()
+    {
+        base.PostDraw();
+        _theme?.Dispose();
+        _theme = null;
     }
 
     private void UpdateWindow()

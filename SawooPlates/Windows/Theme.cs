@@ -79,9 +79,11 @@ public static class Theme
     public static Vector4 OnAccent => Luma(Current.Accent) > 0.55f ? new Vector4(0.08f, 0.07f, 0.06f, 1f) : Vector4.One;
 
     /// <summary>Styles a whole window with the current theme until disposed.</summary>
-    public static IDisposable Push()
+    /// <param name="spacing">False for windows laid out to fit a game window: they keep their own padding and spacing.</param>
+    /// <param name="overGame">For windows drawn over a game window: a light theme turns dark there, so text stays readable over the game's art.</param>
+    public static IDisposable Push(bool spacing = true, bool overGame = false)
     {
-        var t = Current;
+        var t = overGame && IsLight(Current) ? Dark(Current.Name, Current.Accent, Rgb(60, 48, 24)) : Current;
         var scale = ImGuiHelpers.GlobalScale;
 
         var frame = Mix(t.Surface, t.Background, 0.35f);
@@ -139,8 +141,8 @@ public static class Theme
             .Push(ImGuiStyleVar.TabRounding, 6f * scale)
             .Push(ImGuiStyleVar.ScrollbarRounding, 8f * scale)
             .Push(ImGuiStyleVar.ScrollbarSize, 10f * scale)
-            .Push(ImGuiStyleVar.FramePadding, new Vector2(9, 5) * scale)
-            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6) * scale)
+            .Push(ImGuiStyleVar.FramePadding, new Vector2(9, 5) * scale, spacing)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6) * scale, spacing)
             .Push(ImGuiStyleVar.WindowBorderSize, 1f)
             .Push(ImGuiStyleVar.FrameBorderSize, 0f)
             .Push(ImGuiStyleVar.PopupBorderSize, 1f);

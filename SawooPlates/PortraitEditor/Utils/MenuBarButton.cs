@@ -27,10 +27,13 @@ public class MenuBarButton
         var active = IsActive;
         var disabled = IsDisabled;
 
+        // an open tool's button is lit in the theme's accent
+        var accent = SawooPlates.Windows.Theme.Current.Accent;
         using var color = ImRaii
-            .PushColor(ImGuiCol.Button, 0xFFE19942, active)
-            .Push(ImGuiCol.ButtonActive, 0xFFB06C2B, active)
-            .Push(ImGuiCol.ButtonHovered, 0xFFCE8231, active);
+            .PushColor(ImGuiCol.Button, SawooPlates.Windows.Theme.WithAlpha(accent, 0.85f), active)
+            .Push(ImGuiCol.ButtonActive, accent, active)
+            .Push(ImGuiCol.ButtonHovered, accent, active)
+            .Push(ImGuiCol.Text, SawooPlates.Windows.Theme.OnAccent, active);
 
         if (ImGuiUtils.IconButton(Key, Icon, TooltipText, disabled: disabled) && !disabled)
         {
