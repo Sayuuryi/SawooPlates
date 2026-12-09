@@ -6,6 +6,7 @@ namespace SawooPlates.PortraitEditor.Utils;
 public static class ClipboardFormat
 {
     public const uint CF_TEXT = 1;
+    public const uint CF_UNICODETEXT = 13;
     public const uint CF_DIB = 8;
     public const uint CF_DIBV5 = 17;
 }

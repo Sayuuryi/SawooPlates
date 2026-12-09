@@ -62,6 +62,8 @@ public static class PluginServices
             .AddSingleton<PortraitActions>()
             .AddSingleton<PlateCaptureButton>()
             .AddSingleton<PlateContextMenu>()
+            .AddSingleton<ShareService>()
+            .AddSingleton<PlateImageService>()
             // UI
             .AddSingleton<PresetDetailPanel>()
             .AddSingleton<PlateItems>()
@@ -71,8 +73,10 @@ public static class PluginServices
             .AddSingleton<PlatePartsWindow>()
             .AddSingleton<PlateGuideWindow>()
             .AddSingleton<ApplyControls>()
+            .AddSingleton<ShareButton>()
             .AddSingleton<SawooPlates.Windows.Tabs.RecentTab>()
             .AddSingleton<SawooPlates.Windows.Tabs.PresetsTab>()
+            .AddSingleton<SawooPlates.Windows.Tabs.ShareTab>()
             .AddSingleton<SawooPlates.Windows.Tabs.SettingsTab>()
             .AddSingleton<MainWindow>();
 }
@@ -150,7 +154,7 @@ public sealed class Plugin : IDalamudPlugin
             _windowSystem.AddWindow(_services.GetRequiredService<PlatePartsWindow>());
             _windowSystem.AddWindow(_services.GetRequiredService<PlateGuideWindow>());
 
-            _commandManager.AddHandler(Command, new CommandInfo(OnCommand) { HelpMessage = "Open Sawoo Plates. Add \"config\" to open the settings." });
+            _commandManager.AddHandler(Command, new CommandInfo(OnCommand) { HelpMessage = "Open Sawoo Plates. Add \"share\" for portrait and plate codes, \"config\" for the settings." });
             _commandManager.AddHandler(CommandAlias, new CommandInfo(OnCommand) { ShowInHelp = false });
 
             _pluginInterface.UiBuilder.Draw += _windowSystem.Draw;
@@ -201,10 +205,18 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
-        if (args.Trim().Equals("config", StringComparison.OrdinalIgnoreCase))
-            OpenSettings();
-        else
-            ToggleMain();
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "config":
+                OpenSettings();
+                break;
+            case "share":
+                _mainWindow?.Open(MainWindow.Tab.Share);
+                break;
+            default:
+                ToggleMain();
+                break;
+        }
     }
 
     private void OpenSettings() => _mainWindow?.Open(MainWindow.Tab.Settings);

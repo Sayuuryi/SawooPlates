@@ -11,7 +11,8 @@ public sealed class RecentTab(
     PresetDetailPanel portraitPanel,
     PlateItems plateItems,
     PlateRenderer plateRenderer,
-    ApplyControls applyControls)
+    ApplyControls applyControls,
+    ShareButton shareButton)
 {
     private enum SortMode { Newest, Oldest, Name }
 
@@ -272,6 +273,11 @@ public sealed class RecentTab(
             OpenSave(entry);
         if (ImGui.MenuItem("Copy code"))
             actions.CopyCode(entry.Preset, entry.Name);
+        using (var shareMenu = ImRaii.Menu("Share"))
+        {
+            if (shareMenu)
+                shareButton.DrawItems(entry.Preset, entry.Plate, entry.Name, entry.JobId, captureService.GetImagePath(entry.Id), entry.FrameKnown, entry.DecorationKnown);
+        }
 
         ImGui.Separator();
         if (ImGui.MenuItem("Remove from Recent"))
@@ -423,6 +429,8 @@ public sealed class RecentTab(
         if (Ui.Button(FontAwesomeIcon.Copy, "Copy code", tooltip: "Copy the preset code to share or paste in the Portrait Editor."))
             actions.CopyCode(capture.Preset, capture.Name);
 
+        ImGui.SameLine();
+        shareButton.Draw("Recent", capture.Preset, capture.Plate, capture.Name, capture.JobId, captureService.GetImagePath(capture.Id), capture.FrameKnown, capture.DecorationKnown);
     }
 
     private void DrawSavePopup()

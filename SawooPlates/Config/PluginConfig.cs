@@ -39,6 +39,12 @@ public class PluginConfig : IPluginConfiguration
     /// <summary>Show the menu bar and overlays in the Portrait Editor.</summary>
     public bool EnablePortraitEditorTools { get; set; } = true;
 
+    /// <summary>Name of the look of the windows (see <c>Windows.Theme</c>).</summary>
+    public string Theme { get; set; } = "Sawoo Gold";
+
+    /// <summary>Where JSON files are saved. Empty: a SawooPlates folder in Pictures.</summary>
+    public string ExportFolder { get; set; } = string.Empty;
+
     public static PluginConfig Load(IDalamudPluginInterface pluginInterface, IPluginLog log)
     {
         var config = LoadFile(pluginInterface.ConfigFile, log) ?? new PluginConfig();

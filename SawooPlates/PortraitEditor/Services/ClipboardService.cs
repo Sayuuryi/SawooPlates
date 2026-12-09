@@ -21,8 +21,17 @@ public sealed class ClipboardService : IDisposable
     public ImportFlags CurrentImportFlags { get; set; } = ImportFlags.All;
     public PortraitPresetData? ClipboardPreset { get; set; }
 
+    /// <summary>Plate design on the clipboard (plate style code, or a JSON document with one), or null.</summary>
+    public PlateDesignData? ClipboardPlate { get; private set; }
+
+    /// <summary>Everything read from the clipboard the last time it held something usable, or null.</summary>
+    public SharedCode? ClipboardCode { get; private set; }
+
     /// <summary>Raised on the framework thread when the system clipboard holds a new preset code.</summary>
     public event Action<PortraitPresetData>? PresetCopied;
+
+    /// <summary>Raised when the clipboard holds a new portrait and/or plate design, in any format that is read.</summary>
+    public event Action<SharedCode>? CodeCopied;
 
     public unsafe ClipboardService(IPluginLog logger, IFramework framework, IGameInteropProvider gameInteropProvider)
     {
@@ -50,20 +59,78 @@ public sealed class ClipboardService : IDisposable
 
         try
         {
-            if (PortraitPresetData.TryParse(uiClipboard->Data.SystemClipboardText.ToString(), out var preset))
-            {
-                ClipboardPreset = preset;
-                _logger.Debug("Parsed ClipboardPreset: {ClipboardPreset}", preset!);
-                PresetCopied?.Invoke(preset!);
-            }
-            else
-            {
-                ClipboardPreset = null;
-            }
+            Take(uiClipboard->Data.SystemClipboardText.ToString());
         }
         catch (Exception ex)
         {
             _logger.Error(ex, "Error reading preset");
+        }
+    }
+
+    /// <summary>
+    /// Reads the text: portrait code, plate style code, a JSON document or the site's summary. Keeps what it
+    /// found as <see cref="ClipboardPreset"/> and <see cref="ClipboardPlate"/>. Returns what was found, or null.
+    /// </summary>
+    private SharedCode? Take(string? text)
+    {
+        var code = SharedCode.Read(text);
+
+        ClipboardCode = code;
+        ClipboardPreset = code?.Portrait;
+        ClipboardPlate = code?.Plate;
+
+        if (code == null)
+            return null;
+
+        _logger.Debug("Clipboard holds {kind}: portrait {portrait}, plate {plate}", code.Kind, code.Portrait != null, code.Plate != null);
+
+        if (code.Portrait != null)
+            PresetCopied?.Invoke(code.Portrait);
+
+        CodeCopied?.Invoke(code);
+        return code;
+    }
+
+    /// <summary>
+    /// Reads the Windows clipboard right now, for when the game didn't notice a copy (for example while it was
+    /// in the background). Returns what was found, or null.
+    /// </summary>
+    public async Task<SharedCode?> ReadClipboard()
+    {
+        if (!await OpenClipboard().ConfigureAwait(false))
+            return ClipboardCode;
+
+        string? text;
+        try
+        {
+            text = ReadUnicodeText();
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+
+        return Take(text);
+    }
+
+    private static unsafe string? ReadUnicodeText()
+    {
+        var handle = GetClipboardData(ClipboardFormat.CF_UNICODETEXT);
+        if (handle == HANDLE.NULL)
+            return null;
+
+        var memory = (HGLOBAL)handle.Value;
+        var data = GlobalLock(memory);
+        if (data == null)
+            return null;
+
+        try
+        {
+            return new string((char*)data);
+        }
+        finally
+        {
+            GlobalUnlock(memory);
         }
     }
 
@@ -75,29 +142,32 @@ public sealed class ClipboardService : IDisposable
             return;
         }
 
+        if (await SetClipboardText(preset.ToExportedString()).ConfigureAwait(false))
+            ClipboardPreset = preset;
+    }
+
+    /// <summary>Puts text on the clipboard as Unicode, so names in any language survive. False when it couldn't.</summary>
+    public async Task<bool> SetClipboardText(string text)
+    {
         if (!await OpenClipboard().ConfigureAwait(false))
-            return;
+            return false;
 
         try
         {
             EmptyClipboard();
 
-            var presetString = preset.ToExportedString();
-            var length = Encoding.UTF8.GetByteCount(presetString);
+            // UTF-16 plus the terminating zero, which the writer's zeroed memory already holds
+            using var writer = new ClipboardWriter(ClipboardFormat.CF_UNICODETEXT);
+            if (!writer.TryAllocMemorySpan((text.Length + 1) * sizeof(char), out var span))
+                return false;
 
-            using var writer = new ClipboardWriter(ClipboardFormat.CF_TEXT);
-
-            if (!writer.TryAllocMemorySpan(length, out var span))
-                return;
-
-            Encoding.UTF8.GetBytes(presetString, span);
-
-            if (writer.End())
-                ClipboardPreset = preset;
+            MemoryMarshal.AsBytes(text.AsSpan()).CopyTo(span);
+            return writer.End();
         }
         catch (Exception e)
         {
-            _logger.Error(e, "Error during PortraitPreset.ToClipboard");
+            _logger.Error(e, "Error while copying to the clipboard");
+            return false;
         }
         finally
         {

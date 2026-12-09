@@ -13,7 +13,8 @@ public sealed class PresetsTab(
     PresetDetailPanel portraitPanel,
     PlateItems plateItems,
     PlateRenderer plateRenderer,
-    ApplyControls applyControls)
+    ApplyControls applyControls,
+    ShareButton shareButton)
 {
     private string _search = string.Empty;
     private Guid? _tagFilter;
@@ -173,6 +174,11 @@ public sealed class PresetsTab(
             actions.Apply(preset.Preset!, choose: false);
         if (ImGui.MenuItem("Copy code"))
             actions.CopyCode(preset.Preset!);
+        using (var shareMenu = ImRaii.Menu("Share"))
+        {
+            if (shareMenu)
+                shareButton.DrawItems(preset.Preset!, preset.Plate, preset.Name, imagePath: thumbnails.GetPortraitThumbnailPath(preset.Id));
+        }
         if (ImGui.MenuItem("Edit name and tags"))
             OpenEdit(preset);
 
@@ -317,6 +323,9 @@ public sealed class PresetsTab(
         ImGui.SameLine();
         if (Ui.Button(FontAwesomeIcon.Copy, "Copy code"))
             actions.CopyCode(preset.Preset!);
+
+        ImGui.SameLine();
+        shareButton.Draw("Presets", preset.Preset!, preset.Plate, preset.Name, imagePath: thumbnails.GetPortraitThumbnailPath(preset.Id));
 
         ImGui.SameLine();
         if (Ui.Button(FontAwesomeIcon.Pen, "Edit"))

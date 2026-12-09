@@ -48,10 +48,19 @@ public sealed class PlatePartsWindow : Window
         BringToFront();
     }
 
+    private IDisposable? _theme;
+
     public override void PreDraw()
     {
         // centred on the screen when it opens
         ImGui.SetNextWindowPos(ImGui.GetMainViewport().GetCenter(), ImGuiCond.Appearing, new Vector2(0.5f));
+        _theme = Theme.Push();
+    }
+
+    public override void PostDraw()
+    {
+        _theme?.Dispose();
+        _theme = null;
     }
 
     public override void OnClose()

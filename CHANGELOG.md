@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.26.0]
+
+### Sharing (ffxivcharacrad.xyz)
+- Reads plate style codes (CCTC) as well as portrait codes (HTPS), the summary text the site copies, and the JSON files from the site
+- New Share page: what's on the clipboard with "Apply clipboard portrait", "Use clipboard plate style" and "Save as preset"; your own portrait and plate as codes or JSON; a folder for saved JSON files
+- The Paste button in the Portrait Editor takes any of these too
+- Share menu in Recent and Presets: copy the portrait code, plate style code or JSON, or save a JSON file
+- On an Adventurer Plate: "Copy style", and on your own plate "Use clipboard style" when a plate design is on the clipboard
+- JSON files have every value with its game name, the same layout the site reads
+- `/splates share` opens the Share page
+- Share has two tabs: Clipboard (what you copied, with the preview) and Export (your portrait, your plate, files)
+- Plate and portrait pictures with your character, transparent around the plate: copy them (Ctrl+V on ffxivcharacrad.xyz) or save them as PNG, from Recent, Presets, your open plate and your Portrait Editor
+- A code on the clipboard shows a preview on the Share page, like in Recent and Presets: the plate or portrait with its background, frame and accent, camera and lighting, and every part with whether you have it
+- "Choose portrait parts..." and "Choose plate parts..." take only the parts you pick, such as just the background
+
+### Look
+- New window layout: pages on a sidebar, cards, and what's on the clipboard at the bottom of the sidebar
+- 12 themes under Settings → Appearance; overlays on game windows use the theme's accent
+- New icon
+
 ## [0.9.25.0]
 
 ### Plate design

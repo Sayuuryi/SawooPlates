@@ -402,6 +402,88 @@ public unsafe class BgraImage(ComPtr<IWICBitmap> bitmap) : IDisposable
         }
     }
 
+    /// <summary>A fully transparent image.</summary>
+    public static BgraImage Create(uint width, uint height)
+    {
+        using var wicFactory = CreateWicFactory();
+
+        ComPtr<IWICBitmap> bitmap = null;
+        var fmt = GUID.GUID_WICPixelFormat32bppBGRA;
+        wicFactory.Get()->CreateBitmap(width, height, &fmt, WICBitmapCreateCacheOption.WICBitmapCacheOnLoad, bitmap.GetAddressOf()).ThrowOnError();
+
+        var image = new BgraImage(bitmap);
+
+        // WIC doesn't promise zeroed memory
+        using ComPtr<IWICBitmapLock> bitmapLock = null;
+        image._bitmap.Get()->Lock(null, (uint)WICBitmapLockFlags.WICBitmapLockWrite, bitmapLock.GetAddressOf()).ThrowOnError();
+        byte* data;
+        uint size;
+        bitmapLock.Get()->GetDataPointer(&size, &data).ThrowOnError();
+        new Span<byte>(data, (int)size).Clear();
+
+        return image;
+    }
+
+    /// <summary>Draws <paramref name="layer"/> over this image with its top-left corner at (x, y). Parts outside are cut off.</summary>
+    public void DrawAt(BgraImage layer, int x, int y)
+    {
+        var dstW = (int)Width;
+        var dstH = (int)Height;
+        var srcW = (int)layer.Width;
+        var srcH = (int)layer.Height;
+
+        var x0 = Math.Max(0, x);
+        var y0 = Math.Max(0, y);
+        var x1 = Math.Min(dstW, x + srcW);
+        var y1 = Math.Min(dstH, y + srcH);
+        if (x0 >= x1 || y0 >= y1)
+            return;
+
+        using ComPtr<IWICBitmapLock> dstLock = null;
+        _bitmap.Get()->Lock(null, (uint)WICBitmapLockFlags.WICBitmapLockWrite, dstLock.GetAddressOf()).ThrowOnError();
+        byte* dst;
+        uint dstSize;
+        dstLock.Get()->GetDataPointer(&dstSize, &dst).ThrowOnError();
+        uint dstStride;
+        dstLock.Get()->GetStride(&dstStride).ThrowOnError();
+
+        using ComPtr<IWICBitmapLock> srcLock = null;
+        layer._bitmap.Get()->Lock(null, (uint)WICBitmapLockFlags.WICBitmapLockRead, srcLock.GetAddressOf()).ThrowOnError();
+        byte* src;
+        uint srcSize;
+        srcLock.Get()->GetDataPointer(&srcSize, &src).ThrowOnError();
+        uint srcStride;
+        srcLock.Get()->GetStride(&srcStride).ThrowOnError();
+
+        for (var py = y0; py < y1; py++)
+        {
+            var dstPx = dst + py * dstStride + x0 * 4;
+            var srcPx = src + (py - y) * srcStride + (x0 - x) * 4;
+
+            for (var px = x0; px < x1; px++, srcPx += 4, dstPx += 4)
+            {
+                uint srcAlpha = srcPx[3];
+                if (srcAlpha == 0)
+                    continue;
+
+                if (srcAlpha == 255)
+                {
+                    Unsafe.WriteUnaligned(dstPx, Unsafe.ReadUnaligned<uint>(srcPx));
+                    continue;
+                }
+
+                var alphaMul = div255(dstPx[3] * (255u - srcAlpha));
+                var dstAlpha = srcAlpha + alphaMul;
+                var halfDstAlpha = div2(dstAlpha);
+
+                dstPx[0] = (byte)((srcPx[0] * srcAlpha + dstPx[0] * alphaMul + halfDstAlpha) / dstAlpha);
+                dstPx[1] = (byte)((srcPx[1] * srcAlpha + dstPx[1] * alphaMul + halfDstAlpha) / dstAlpha);
+                dstPx[2] = (byte)((srcPx[2] * srcAlpha + dstPx[2] * alphaMul + halfDstAlpha) / dstAlpha);
+                dstPx[3] = (byte)dstAlpha;
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint div2(uint x) => x >> 1; // x / 2
 

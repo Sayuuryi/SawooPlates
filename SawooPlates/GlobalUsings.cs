@@ -12,5 +12,6 @@ global using Lumina.Excel.Sheets;
 global using Microsoft.Extensions.DependencyInjection;
 global using SawooPlates.Common;
 global using SawooPlates.Core.Presets;
+global using SawooPlates.Core.Share;
 global using SawooPlates.Core.Models;
 global using Action = System.Action;

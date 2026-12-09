@@ -35,9 +35,9 @@ public sealed class PlateItems(
     /// Short status under the buttons: missing portrait/plate parts, missing gear, and the Ctrl tip.
     /// Hovering a line lists the items with their icons.
     /// </summary>
-    public void DrawStatus(CapturedPortrait capture, bool frameKnown = true, bool decorationKnown = true)
+    public void DrawStatus(CapturedPortrait capture, bool frameKnown = true, bool decorationKnown = true, bool includePortrait = true)
     {
-        var groups = BuildGroups(capture, capture.Preset, frameKnown, decorationKnown);
+        var groups = BuildGroups(capture, capture.Preset, frameKnown, decorationKnown, includePortrait);
         var parts = groups.Where(g => g.Title != "Gear").SelectMany(g => g.Rows).Where(r => r.Own.State == OwnState.Missing).Select(Info).ToList();
         var gear = groups.Where(g => g.Title == "Gear").SelectMany(g => g.Rows).Where(r => r.Own.State == OwnState.Missing).Select(Info).ToList();
         var what = capture.Plate != null ? "plate" : "portrait";
@@ -115,9 +115,10 @@ public sealed class PlateItems(
     public List<PartInfo> GetMissingGear(CapturedPortrait capture)
         => GetParts(capture, capture.Preset, "Gear").Where(p => p.Own.State == OwnState.Missing).ToList();
 
-    public void Draw(CapturedPortrait? capture, PortraitPresetData preset, bool frameKnown = true, bool decorationKnown = true, bool gearPending = false, bool showGearNote = true)
+    public void Draw(CapturedPortrait? capture, PortraitPresetData preset, bool frameKnown = true, bool decorationKnown = true, bool gearPending = false, bool showGearNote = true,
+        bool includePortrait = true)
     {
-        var groups = BuildGroups(capture, preset, frameKnown, decorationKnown);
+        var groups = BuildGroups(capture, preset, frameKnown, decorationKnown, includePortrait);
 
         var cells = new List<Action>();
         foreach (var group in groups)
@@ -285,7 +286,7 @@ public sealed class PlateItems(
         }
     }
 
-    private List<Group> BuildGroups(CapturedPortrait? capture, PortraitPresetData preset, bool frameKnown, bool decorationKnown)
+    private List<Group> BuildGroups(CapturedPortrait? capture, PortraitPresetData preset, bool frameKnown, bool decorationKnown, bool includePortrait = true)
     {
         var groups = new List<Group>();
 
@@ -317,7 +318,8 @@ public sealed class PlateItems(
             portrait.Add(new Row(emote.Icon, emote.Name.ToString(), "Expression", collection.Expression(preset.Expression)));
         }
 
-        groups.Add(new Group("Portrait", portrait));
+        if (includePortrait)
+            groups.Add(new Group("Portrait", portrait));
 
         // --- plate design
         if (capture?.Plate is { } plate)

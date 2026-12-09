@@ -96,6 +96,27 @@ public sealed unsafe class CharaCardSource : IDisposable
         }
     }
 
+    /// <summary>The plate that is open right now, without keeping it in Recent. Null when none is open or it isn't loaded yet.</summary>
+    public CapturedPortrait? ReadOpen()
+    {
+        try
+        {
+            return AddonUtil.IsAddonOpen(AddonName) && TryRead(out var capture) ? capture : null;
+        }
+        catch (Exception ex)
+        {
+            _log.Error(ex, "Error while reading the Adventurer Plate");
+            return null;
+        }
+    }
+
+    /// <summary>The portrait image of the plate that is open right now. Draw thread. Null while it isn't loaded.</summary>
+    public BgraImage? GrabOpenImage()
+    {
+        var agent = AgentCharaCard.Instance();
+        return agent != null && agent->Data != null && AddonUtil.IsAddonOpen(AddonName) ? GrabImage(agent->Data->ContentId) : null;
+    }
+
     private bool TryRead(out CapturedPortrait capture)
     {
         capture = null!;

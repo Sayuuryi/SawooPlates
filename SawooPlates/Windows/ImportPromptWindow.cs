@@ -58,9 +58,18 @@ public sealed class ImportPromptWindow : Window, IDisposable
         }, TimeSpan.FromSeconds(8));
     }
 
+    private IDisposable? _theme;
+
     public override void PreDraw()
     {
         Position = ImGui.GetMainViewport().GetCenter() - new Vector2(200, 80) * Ui.Scale;
+        _theme = Theme.Push();
+    }
+
+    public override void PostDraw()
+    {
+        _theme?.Dispose();
+        _theme = null;
     }
 
     public override void Draw()

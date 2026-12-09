@@ -81,6 +81,39 @@ public sealed unsafe class PlateCaptureButton : Window
         ImGui.SameLine();
         if (Ui.Button(FontAwesomeIcon.Copy, "Copy code", tooltip: "Keep this plate in Recent and copy its portrait code."))
             CopyPortrait();
+
+        ImGui.SameLine();
+        if (Ui.Button(FontAwesomeIcon.IdCard, "Copy style", tooltip: "Copy the plate style code (CCTC) of this plate, as on ffxivcharacrad.xyz."))
+            CopyStyle();
+
+        // your own plate and a plate design on the clipboard: put it on, like "apply clipboard style" elsewhere
+        var share = _services.GetRequiredService<ShareService>();
+        if (share.OwnPlateOpen && share.Clipboard?.Plate is { } plate)
+        {
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Button, Theme.WithAlpha(Theme.Current.Accent, 0.85f))
+                       .Push(ImGuiCol.ButtonHovered, Theme.Current.Accent)
+                       .Push(ImGuiCol.Text, Theme.OnAccent))
+            {
+                if (Ui.Button(FontAwesomeIcon.Paste, "Use clipboard style",
+                        tooltip: "Opens Edit Plate and picks the plate design on the clipboard.\nParts you don't have are skipped and yours stay."))
+                    _services.GetRequiredService<PlateDesignApplier>().Use(plate, PlateDesignApplier.Parts.All);
+            }
+        }
+    }
+
+    private void CopyStyle()
+    {
+        _framework.RunOnFrameworkThread(() =>
+        {
+            if (_source.ReadOpen() is not { Plate: { } plate })
+            {
+                _captureService.Notify(_textService.Translate("SawooPlates.Notification.NothingToCapture"), Dalamud.Interface.ImGuiNotification.NotificationType.Warning);
+                return;
+            }
+
+            _services.GetRequiredService<ShareService>().CopyPlateCode(plate);
+        });
     }
 
     private void SavePlate()

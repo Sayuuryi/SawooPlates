@@ -64,7 +64,7 @@ public static unsafe class OverlayStyle
             ImGuiP.BringWindowToDisplayBack(window);
     }
 
-    /// <summary>Dark rounded panel with a thin gold border, so buttons stay readable over any plate art.</summary>
+    /// <summary>Dark rounded panel with a thin border in the theme's accent, so buttons stay readable over any plate art.</summary>
     public static IDisposable PushPanel()
     {
         var style = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 6f * ImGuiHelpers.GlobalScale)
@@ -72,12 +72,16 @@ public static unsafe class OverlayStyle
             .Push(ImGuiStyleVar.WindowPadding, new Vector2(6, 5) * ImGuiHelpers.GlobalScale)
             .Push(ImGuiStyleVar.FrameRounding, 4f * ImGuiHelpers.GlobalScale);
 
+        // always dark, so it reads over plate art; the accent follows the chosen theme
+        var accent = Windows.Theme.Current.Accent;
+        var button = new Vector4(0.22f, 0.22f, 0.27f, 1f);
         var color = ImRaii.PushColor(ImGuiCol.WindowBg, new Vector4(0.07f, 0.07f, 0.09f, 0.94f))
-            .Push(ImGuiCol.Border, new Vector4(0.85f, 0.73f, 0.49f, 0.55f))
-            .Push(ImGuiCol.Button, new Vector4(0.22f, 0.22f, 0.27f, 1f))
-            .Push(ImGuiCol.ButtonHovered, new Vector4(0.36f, 0.32f, 0.22f, 1f))
-            .Push(ImGuiCol.ButtonActive, new Vector4(0.50f, 0.43f, 0.26f, 1f))
-            .Push(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
+            .Push(ImGuiCol.Border, Windows.Theme.WithAlpha(accent, 0.55f))
+            .Push(ImGuiCol.Button, button)
+            .Push(ImGuiCol.ButtonHovered, Windows.Theme.Mix(button, accent, 0.35f))
+            .Push(ImGuiCol.ButtonActive, Windows.Theme.Mix(button, accent, 0.55f))
+            .Push(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f))
+            .Push(ImGuiCol.TextDisabled, new Vector4(0.62f, 0.62f, 0.66f, 1f));
 
         return new Both(style, color);
     }

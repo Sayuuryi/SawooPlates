@@ -27,11 +27,22 @@ public sealed class ApplyControls(
     public void Draw(PortraitPresetData preset, PlateDesignData? plate, ImportFlags flags, bool frameKnown = true, bool decorationKnown = true,
         Action<PlateDesignData, float>? preview = null, string? title = null)
     {
+        DrawPortrait(preset, flags, frameKnown, decorationKnown);
+
+        if (plate != null)
+        {
+            ImGui.SameLine();
+            DrawPlate(plate, preset, preview, title);
+        }
+    }
+
+    /// <summary>"Apply to my portrait".</summary>
+    public void DrawPortrait(PortraitPresetData preset, ImportFlags flags, bool frameKnown = true, bool decorationKnown = true, string label = "Apply to my portrait")
+    {
         var portraitMissing = Missing(plateItems.GetParts(null, preset, "Portrait", frameKnown, decorationKnown));
 
-        // --- portrait
         var canPortrait = actions.CanApplyOrOpen;
-        if (Ui.Button(FontAwesomeIcon.Magic, "Apply to my portrait", !canPortrait))
+        if (Ui.Button(FontAwesomeIcon.Magic, label, !canPortrait))
         {
             if (ImGui.GetIO().KeyCtrl)
                 actions.Apply(preset, flags, choose: true);
@@ -59,40 +70,54 @@ public sealed class ApplyControls(
             plateItems.DrawMissingList(portraitMissing);
         }
 
-        // --- plate design
-        if (plate != null)
+        DrawPopups();
+    }
+
+    /// <summary>
+    /// "Use plate design". Parts you don't have are left as they are on your plate.
+    /// <paramref name="preset"/> is only used for the preview; without one an empty portrait is shown.
+    /// </summary>
+    public void DrawPlate(PlateDesignData plate, PortraitPresetData? preset = null, Action<PlateDesignData, float>? preview = null, string? title = null,
+        string label = "Use plate design")
+    {
+        preset ??= new PortraitPresetData();
+        var plateParts = plateItems.GetParts(new CapturedPortrait { Preset = preset, Plate = plate }, preset, "Plate");
+        var plateMissing = Missing(plateParts);
+        var canPlate = designApplier.CanUse;
+
+        if (Ui.Button(FontAwesomeIcon.IdCard, label, !canPlate))
         {
-            var plateParts = plateItems.GetParts(new CapturedPortrait { Preset = preset, Plate = plate }, preset, "Plate");
-            var plateMissing = Missing(plateParts);
-            var canPlate = designApplier.CanUse;
-
-            ImGui.SameLine();
-            if (Ui.Button(FontAwesomeIcon.IdCard, "Use plate design", !canPlate))
-            {
-                if (ImGui.GetIO().KeyCtrl)
-                    partsWindow.Show(title ?? string.Empty, plate, plateParts, preview, designApplier.Use);
-                else
-                    designApplier.Use(plate, PlateDesignApplier.Parts.All);
-            }
-
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                using var tip = ImRaii.Tooltip();
-                if (canPlate)
-                {
-                    ImGui.TextUnformatted("Opens Edit Plate on your Adventurer Plate with a list of what to pick in each row.");
-                    ImGui.TextColored(Ui.Dim, "Hold Ctrl while clicking to choose which parts to use.");
-                }
-                else
-                {
-                    ImGui.TextUnformatted("Your Adventurer Plate can't be opened right now.");
-                }
-
-                plateItems.DrawMissingList(plateMissing);
-            }
+            if (ImGui.GetIO().KeyCtrl)
+                partsWindow.Show(title ?? string.Empty, plate, plateParts, preview, designApplier.Use);
+            else
+                designApplier.Use(plate, PlateDesignApplier.Parts.All);
         }
 
-        DrawPopups();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            using var tip = ImRaii.Tooltip();
+            if (canPlate)
+            {
+                ImGui.TextUnformatted("Opens Edit Plate on your Adventurer Plate with a list of what to pick in each row.");
+                ImGui.TextColored(Ui.Dim, "Hold Ctrl while clicking to choose which parts to use.");
+                if (plateMissing.Count > 0)
+                    ImGui.TextColored(Ui.Dim, "Parts you don't have are skipped and yours stay.");
+            }
+            else
+            {
+                ImGui.TextUnformatted("Your Adventurer Plate can't be opened right now.");
+            }
+
+            plateItems.DrawMissingList(plateMissing);
+        }
+    }
+
+    /// <summary>Opens the window to pick which parts of a plate design to use (same as Ctrl+click on "Use plate design").</summary>
+    public void ChoosePlateParts(PlateDesignData plate, PortraitPresetData? preset = null, Action<PlateDesignData, float>? preview = null, string? title = null)
+    {
+        preset ??= new PortraitPresetData();
+        var parts = plateItems.GetParts(new CapturedPortrait { Preset = preset, Plate = plate }, preset, "Plate");
+        partsWindow.Show(title ?? string.Empty, plate, parts, preview, designApplier.Use);
     }
 
     private static List<PlateItems.PartInfo> Missing(List<PlateItems.PartInfo> parts)

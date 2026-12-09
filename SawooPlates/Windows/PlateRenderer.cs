@@ -10,9 +10,9 @@ namespace SawooPlates.Windows;
 /// </summary>
 public sealed class PlateRenderer(ITextureProvider textures, ExcelService excel)
 {
-    private const float PlateW = 740, PlateH = 420;
+    public const float PlateW = 740, PlateH = 420;
 
-    private readonly record struct Layer(uint IconId, float X, float Y, float W, float H, bool IsPortrait = false);
+    public readonly record struct Layer(uint IconId, float X, float Y, float W, float H, bool IsPortrait = false);
 
     /// <summary>Draws the plate at <paramref name="width"/>, or narrower when there's less room.</summary>
     public void DrawFitted(PlateDesignData plate, PortraitPresetData preset, ThumbnailService thumbnails, Guid imageId,
@@ -23,7 +23,7 @@ public sealed class PlateRenderer(ITextureProvider textures, ExcelService excel)
     }
 
     /// <summary>The plate itself plus every part that is drawn.</summary>
-    private static (float MinX, float MinY, float MaxX, float MaxY) Bounds(List<Layer> layers)
+    public static (float MinX, float MinY, float MaxX, float MaxY) Bounds(List<Layer> layers)
     {
         float minX = 0, minY = 0, maxX = PlateW, maxY = PlateH;
         foreach (var l in layers)
@@ -68,7 +68,7 @@ public sealed class PlateRenderer(ITextureProvider textures, ExcelService excel)
     }
 
     /// <summary>Parts back to front, in the same order as the game.</summary>
-    private List<Layer> BuildLayers(PlateDesignData plate)
+    public List<Layer> BuildLayers(PlateDesignData plate)
     {
         var layers = new List<Layer>();
 

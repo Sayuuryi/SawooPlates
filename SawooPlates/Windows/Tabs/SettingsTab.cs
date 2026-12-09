@@ -12,6 +12,7 @@ public sealed class SettingsTab(
     PluginConfig pluginConfig,
     CaptureService captureService,
     PresetImporter presetImporter,
+    ShareService shareService,
     IServiceProvider serviceProvider)
 {
     private const string Prefix = "Editor.Config";
@@ -22,8 +23,10 @@ public sealed class SettingsTab(
     {
         var changed = false;
 
+        changed |= DrawAppearance();
         changed |= DrawCaptureSettings();
         changed |= DrawPortraitEditorSettings();
+        changed |= DrawSharing();
 
         if (changed)
             pluginConfig.Save();
@@ -113,6 +116,94 @@ public sealed class SettingsTab(
             });
         }
 
+        return changed;
+    }
+
+    /// <summary>Theme swatches: a click switches the look right away.</summary>
+    private bool DrawAppearance()
+    {
+        if (!Group("Appearance", FontAwesomeIcon.Palette))
+            return false;
+
+        var changed = false;
+        var scale = ImStyle.Scale;
+        var size = new Vector2(150, 46) * scale;
+        var gap = 8 * scale;
+        var perRow = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + gap) / (size.X + gap)));
+
+        for (var i = 0; i < Theme.All.Count; i++)
+        {
+            var palette = Theme.All[i];
+            if (i % perRow != 0)
+                ImGui.SameLine(0, gap);
+
+            if (Swatch(palette, size, palette == Theme.Current))
+            {
+                Theme.Use(palette.Name);
+                pluginConfig.Theme = palette.Name;
+                changed = true;
+            }
+        }
+
+        ImGui.Spacing();
+        return changed;
+    }
+
+    private static bool Swatch(ThemePalette palette, Vector2 size, bool selected)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton($"##Theme{palette.Name}", size);
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+        var draw = ImGui.GetWindowDrawList();
+        var rounding = 8f * ImStyle.Scale;
+        uint U(Vector4 c) => ImGui.ColorConvertFloat4ToU32(c);
+
+        draw.AddRectFilled(pos, pos + size, U(palette.Background), rounding);
+        // sidebar strip and a card, like a tiny window
+        draw.AddRectFilled(pos, pos + new Vector2(size.X * 0.22f, size.Y), U(palette.Sidebar), rounding, ImDrawFlags.RoundCornersLeft);
+        var card = pos + new Vector2(size.X * 0.28f, size.Y * 0.52f);
+        draw.AddRectFilled(card, card + new Vector2(size.X * 0.64f, size.Y * 0.32f), U(palette.Surface), 4 * ImStyle.Scale);
+        draw.AddCircleFilled(pos + new Vector2(size.X * 0.11f, size.Y * 0.30f), 5 * ImStyle.Scale, U(palette.Accent));
+        draw.AddText(pos + new Vector2(size.X * 0.28f, size.Y * 0.10f), U(palette.Text), palette.Name);
+
+        var border = selected ? palette.Accent : hovered ? Theme.WithAlpha(palette.Accent, 0.6f) : palette.Border;
+        draw.AddRect(pos, pos + size, U(border), rounding, ImDrawFlags.None, selected ? 2.5f * ImStyle.Scale : 1f);
+        return clicked;
+    }
+
+    private string? _folderInput;
+
+    private bool DrawSharing()
+    {
+        if (!Group("Sharing", FontAwesomeIcon.ShareAlt))
+            return false;
+
+        var changed = false;
+        ImGui.TextUnformatted("Folder for saved JSON files");
+        _folderInput ??= pluginConfig.ExportFolder;
+        ImGui.SetNextItemWidth(Math.Min(460 * ImStyle.Scale, ImGui.GetContentRegionAvail().X - 220 * ImStyle.Scale));
+        if (ImGui.InputTextWithHint("##ExportFolder", shareService.ExportFolder, ref _folderInput, 260))
+        {
+            pluginConfig.ExportFolder = _folderInput.Trim();
+            changed = true;
+        }
+
+        ImGui.SameLine();
+        if (Ui.Button(FontAwesomeIcon.FolderOpen, "Open"))
+            shareService.OpenExportFolder();
+
+        ImGui.SameLine();
+        if (Ui.Button(FontAwesomeIcon.Undo, "Default", string.IsNullOrEmpty(pluginConfig.ExportFolder)))
+        {
+            pluginConfig.ExportFolder = _folderInput = string.Empty;
+            changed = true;
+        }
+
+        ImGuiHelpers.SeStringWrapped(ReadOnlySeString.FromText("Leave it empty for a SawooPlates folder in Pictures."), new SeStringDrawParams() { Color = Color.Text700.ToUInt() });
+        ImGui.Spacing();
         return changed;
     }
 

@@ -9,12 +9,124 @@ public static class Ui
 {
     public static readonly Vector4 Good = new(0.47f, 0.84f, 0.47f, 1f);
     public static readonly Vector4 Bad = new(0.96f, 0.50f, 0.42f, 1f);
-    public static readonly Vector4 Accent = new(0.85f, 0.73f, 0.49f, 1f);
     public static readonly Vector4 Warn = new(0.95f, 0.78f, 0.35f, 1f);
+
+    /// <summary>Accent color of the current theme.</summary>
+    public static Vector4 Accent => Theme.Current.Accent;
 
     public static float Scale => ImGuiHelpers.GlobalScale;
 
     public static Vector4 Dim => ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled];
+
+    /// <summary>
+    /// A rounded panel with a soft border and a title, for one group of things on a page.
+    /// Its height follows what's drawn in it. Returns what to dispose when the content is done.
+    /// </summary>
+    public static IDisposable Card(string id, string title, FontAwesomeIcon icon, string? note = null)
+    {
+        var t = Theme.Current;
+        var padding = new Vector2(14, 12) * Scale;
+
+        // this ImGui has no auto-height child: use the height the content took last frame
+        var key = ImGui.GetID($"##Card{id}");
+        var height = CardHeights.TryGetValue(key, out var h) ? h : 80 * Scale;
+
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, t.Surface).Push(ImGuiCol.Border, t.Border))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 10f * Scale).Push(ImGuiStyleVar.ChildBorderSize, 1f).Push(ImGuiStyleVar.WindowPadding, padding))
+            ImGui.BeginChild($"##Card{id}", new Vector2(-1, height), true, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+
+        Icon(icon, t.Accent);
+        ImGui.SameLine(0, 8 * Scale);
+        ImGui.TextUnformatted(title);
+        if (note != null)
+        {
+            ImGui.SameLine(0, 10 * Scale);
+            ImGui.TextColored(Dim, note);
+        }
+
+        ImGui.Dummy(new Vector2(0, 2 * Scale));
+
+        return new CardScope(key, padding.Y);
+    }
+
+    private static readonly Dictionary<uint, float> CardHeights = [];
+
+    private sealed class CardScope(uint key, float padding) : IDisposable
+    {
+        public void Dispose()
+        {
+            // where the content ended, plus the bottom padding
+            CardHeights[key] = ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + padding;
+            ImGui.EndChild();
+            ImGui.Dummy(new Vector2(0, 4 * Scale));
+        }
+    }
+
+    /// <summary>Big title of a page with a short line under it.</summary>
+    public static void PageHeader(string title, string subtitle)
+    {
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Current.Text))
+        using (ImRaii.PushFont(UiBuilder.DefaultFont))
+        {
+            ImGui.SetWindowFontScale(1.25f);
+            ImGui.TextUnformatted(title);
+            ImGui.SetWindowFontScale(1f);
+        }
+
+        ImGui.TextColored(Dim, subtitle);
+
+        // thin accent line that fades out
+        var pos = ImGui.GetCursorScreenPos() + new Vector2(0, 4 * Scale);
+        var width = ImGui.GetContentRegionAvail().X;
+        var accent = ImGui.ColorConvertFloat4ToU32(Theme.Current.Accent);
+        var clear = ImGui.ColorConvertFloat4ToU32(Theme.WithAlpha(Theme.Current.Accent, 0f));
+        ImGui.GetWindowDrawList().AddRectFilledMultiColor(pos, pos + new Vector2(width * 0.6f, 2 * Scale), accent, clear, clear, accent);
+        ImGui.Dummy(new Vector2(0, 12 * Scale));
+    }
+
+    /// <summary>Small rounded label, filled when <paramref name="on"/>.</summary>
+    public static void Chip(string text, bool on, FontAwesomeIcon? icon = null)
+    {
+        var t = Theme.Current;
+        var padding = new Vector2(8, 2) * Scale;
+        var iconText = icon?.ToIconString();
+        Vector2 iconSize;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+            iconSize = iconText != null ? ImGui.CalcTextSize(iconText) : Vector2.Zero;
+
+        var textSize = ImGui.CalcTextSize(text);
+        var gap = iconText != null ? 5 * Scale : 0;
+        var size = new Vector2(iconSize.X + gap + textSize.X, Math.Max(iconSize.Y, textSize.Y)) + padding * 2;
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+
+        var fill = on ? Theme.AccentSoft : Theme.WithAlpha(t.TextMuted, 0.10f);
+        var color = on ? t.Accent : t.TextMuted;
+        draw.AddRectFilled(pos, pos + size, ImGui.ColorConvertFloat4ToU32(fill), size.Y / 2);
+        draw.AddRect(pos, pos + size, ImGui.ColorConvertFloat4ToU32(Theme.WithAlpha(color, 0.45f)), size.Y / 2);
+
+        var x = pos.X + padding.X;
+        if (iconText != null)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+                draw.AddText(new Vector2(x, pos.Y + (size.Y - iconSize.Y) / 2), ImGui.ColorConvertFloat4ToU32(color), iconText);
+            x += iconSize.X + gap;
+        }
+
+        draw.AddText(new Vector2(x, pos.Y + (size.Y - textSize.Y) / 2), ImGui.ColorConvertFloat4ToU32(color), text);
+        ImGui.Dummy(size);
+    }
+
+    /// <summary>Button filled with the accent color, for the main action of a card.</summary>
+    public static bool AccentButton(FontAwesomeIcon icon, string text, bool disabled = false, string? tooltip = null)
+    {
+        var accent = Theme.Current.Accent;
+        using var colors = ImRaii.PushColor(ImGuiCol.Button, Theme.WithAlpha(accent, 0.85f), !disabled)
+            .Push(ImGuiCol.ButtonHovered, accent, !disabled)
+            .Push(ImGuiCol.ButtonActive, Theme.Mix(accent, Vector4.One, 0.2f), !disabled)
+            .Push(ImGuiCol.Text, Theme.OnAccent, !disabled);
+        return Button(icon, text, disabled, tooltip);
+    }
 
     /// <summary>Gold section title with a count, followed by a separator.</summary>
     public static void Section(string title, string? right = null)
