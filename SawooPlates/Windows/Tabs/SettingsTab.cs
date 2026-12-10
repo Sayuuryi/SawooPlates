@@ -65,6 +65,14 @@ public sealed class SettingsTab(
 
         if (Group("Portrait Editor", FontAwesomeIcon.UserEdit))
         {
+            var onlyMissing = pluginConfig.ApplySummaryOnlyWhenMissing;
+            if (DrawBool("ApplySummaryOnlyWhenMissing", "Show the apply summary only when something stays as yours",
+                    "Before a portrait is applied, a summary lists what goes on and what stays yours. Turn this on to skip it when everything can be applied.", ref onlyMissing))
+            {
+                pluginConfig.ApplySummaryOnlyWhenMissing = onlyMissing;
+                changed = true;
+            }
+
             var enableTools = pluginConfig.EnablePortraitEditorTools;
             if (DrawOwnBool("EnablePortraitEditorTools", ref enableTools))
             {

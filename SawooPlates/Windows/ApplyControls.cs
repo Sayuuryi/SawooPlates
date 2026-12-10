@@ -1,26 +1,40 @@
 using SawooPlates.Capture;
+using SawooPlates.Config;
 using SawooPlates.PortraitEditor.Enums;
+using SawooPlates.PortraitEditor.Services;
+using PortraitPart = SawooPlates.PortraitEditor.Services.BannerService.PortraitPart;
 
 namespace SawooPlates.Windows;
 
 /// <summary>
 /// "Apply to my portrait" and "Use plate design" buttons.
-/// Their tooltips list what you're missing; a click asks first when something is missing,
-/// and Ctrl+click lets you pick which parts to use.
+/// Before a portrait is applied, a summary shows what goes on and what stays yours (and why);
+/// Ctrl+click lets you pick which parts to use.
 /// </summary>
 public sealed class ApplyControls(
     PortraitActions actions,
     PlateDesignApplier designApplier,
     PlateItems plateItems,
     PlatePartsWindow partsWindow,
-    ITextureProvider textures)
+    ITextureProvider textures,
+    BannerService bannerService,
+    ExcelService excel,
+    PluginConfig pluginConfig)
 {
-    private const string ConfirmPortraitPopup = "Apply portrait?##SawooConfirmPortrait";
+    private const string ConfirmPortraitPopup = "Apply portrait##SawooConfirmPortrait";
+
+    /// <summary>One portrait part and whether it will be applied; <see cref="Why"/> says why not.</summary>
+    private sealed record PlanRow(PlateItems.PartInfo Part, bool Applies, string? Why);
+
+    private sealed record Plan(string Target, List<PlanRow> Rows, bool Settings)
+    {
+        public bool AllApply => Rows.All(r => r.Applies);
+    }
 
     private PortraitPresetData? _pendingPreset;
     private ImportFlags _pendingFlags;
     private int? _pendingGearset;
-    private List<PlateItems.PartInfo> _pendingMissing = [];
+    private Plan? _pendingPlan;
 
 
     private string? _openPopup;
@@ -38,21 +52,24 @@ public sealed class ApplyControls(
         }
     }
 
-    /// <summary>"Apply to my portrait".</summary>
+    /// <summary>"Apply to my portrait", with a menu to pick another gear set.</summary>
     public void DrawPortrait(PortraitPresetData preset, ImportFlags flags, bool frameKnown = true, bool decorationKnown = true, string label = "Apply to my portrait")
     {
-        var portraitMissing = Missing(plateItems.GetParts(null, preset, "Portrait", frameKnown, decorationKnown));
-
         var canPortrait = actions.CanApplyOrOpen;
 
         void Apply(int? gearset)
         {
             if (ImGui.GetIO().KeyCtrl)
+            {
                 actions.Apply(preset, flags, choose: true, gearset: gearset);
-            else if (portraitMissing.Count > 0)
-                Ask(ConfirmPortraitPopup, () => { _pendingPreset = preset; _pendingFlags = flags; _pendingMissing = portraitMissing; _pendingGearset = gearset; });
-            else
+                return;
+            }
+
+            var plan = BuildPlan(preset, flags, frameKnown, decorationKnown, gearset);
+            if (plan.AllApply && pluginConfig.ApplySummaryOnlyWhenMissing)
                 actions.Apply(preset, flags, gearset: gearset);
+            else
+                Ask(ConfirmPortraitPopup, () => { _pendingPreset = preset; _pendingFlags = flags; _pendingGearset = gearset; _pendingPlan = plan; });
         }
 
         if (Ui.Button(FontAwesomeIcon.Magic, label, !canPortrait))
@@ -63,17 +80,15 @@ public sealed class ApplyControls(
             using var tip = ImRaii.Tooltip();
             if (canPortrait)
             {
-                ImGui.TextUnformatted(actions.CanApply
-                    ? "Applies this portrait to your Portrait Editor."
-                    : "Opens your Portrait Editor and applies this portrait.");
+                var plan = BuildPlan(preset, flags, frameKnown, decorationKnown, null);
+                DrawPlan(plan);
+                ImGui.Spacing();
                 ImGui.TextColored(Ui.Dim, "Hold Ctrl while clicking to choose which parts to apply.");
             }
             else
             {
                 ImGui.TextUnformatted("Your Portrait Editor can't be opened right now.");
             }
-
-            plateItems.DrawMissingList(portraitMissing);
         }
 
         // right against the button: the same portrait, on another gear set
@@ -133,6 +148,130 @@ public sealed class ApplyControls(
                 ImGui.SameLine(0, 6 * Ui.Scale);
                 ImGui.TextColored(Ui.Accent, "current");
             }
+        }
+    }
+
+    /// <summary>What applying will change on the target portrait, part by part.</summary>
+    private Plan BuildPlan(PortraitPresetData preset, ImportFlags flags, bool frameKnown, bool decorationKnown, int? gearset)
+    {
+        // where it goes: the open editor, the picked gear set, or the current one
+        string target;
+        byte jobId = 0;
+        var editorOpen = actions.CanApply;
+        if (editorOpen)
+        {
+            target = "the open Portrait Editor";
+        }
+        else
+        {
+            var gearsets = actions.Gearsets();
+            var picked = gearset is { } id ? gearsets.FirstOrDefault(g => g.Id == id) : gearsets.FirstOrDefault(g => g.Current);
+            target = picked.Name is { Length: > 0 } ? $"{picked.Id + 1}. {picked.Name}" : "your current gear set";
+            jobId = picked.JobId;
+        }
+
+        var jobName = jobId != 0 && excel.TryGetRow<ClassJob>(jobId, out var job) ? job.Name.ExtractText() : "this job";
+
+        var rows = new List<PlanRow>();
+        foreach (var part in plateItems.GetParts(null, preset, "Portrait", frameKnown, decorationKnown))
+        {
+            (PortraitPart Part, ushort Id, ImportFlags Flag)? slot = part.Kind switch
+            {
+                "Background" => (PortraitPart.Background, preset.BannerBg, ImportFlags.BannerBg),
+                "Frame" => (PortraitPart.Frame, preset.BannerFrame, ImportFlags.BannerFrame),
+                "Accent" => (PortraitPart.Accent, preset.BannerDecoration, ImportFlags.BannerDecoration),
+                "Pose" => (PortraitPart.Pose, preset.BannerTimeline, ImportFlags.BannerTimeline),
+                "Expression" => (PortraitPart.Expression, (ushort)preset.Expression, ImportFlags.Expression),
+                _ => null,
+            };
+
+            string? why = null;
+            if (part.Own.State == OwnState.Unknown || (slot != null && !flags.HasFlag(slot.Value.Flag)))
+                why = "not in this portrait";
+            else if (part.Own.State == OwnState.Missing)
+                why = "you don't have it";
+            else if (slot is { Part: PortraitPart.Pose } pose && !editorOpen && !bannerService.IsPoseForJob(pose.Id, jobId))
+                why = $"not for {jobName}";
+            else if (slot != null && bannerService.EditorOffers(slot.Value.Part, slot.Value.Id) == false)
+                why = "not available for this gear set";
+
+            rows.Add(new PlanRow(part, why == null, why));
+        }
+
+        const ImportFlags settings = ImportFlags.CameraPosition | ImportFlags.CameraTarget | ImportFlags.CameraZoom | ImportFlags.ImageRotation
+                                     | ImportFlags.AmbientLightingBrightness | ImportFlags.AmbientLightingColor | ImportFlags.DirectionalLightingBrightness
+                                     | ImportFlags.DirectionalLightingColor | ImportFlags.HeadDirection | ImportFlags.EyeDirection;
+        return new Plan(target, rows, (flags & settings) != 0);
+    }
+
+    /// <summary>The plan as two lists: what goes on, and what stays yours with the reason.</summary>
+    private void DrawPlan(Plan plan)
+    {
+        ImGui.TextUnformatted("Apply to:");
+        ImGui.SameLine();
+        ImGui.TextColored(Ui.Accent, plan.Target);
+
+        var applies = plan.Rows.Where(r => r.Applies).ToList();
+        var stays = plan.Rows.Where(r => !r.Applies).ToList();
+
+        void Rows(IEnumerable<PlanRow> rows, FontAwesomeIcon icon, Vector4 color)
+        {
+            var size = ImGui.GetTextLineHeight();
+            foreach (var row in rows)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                Ui.Icon(icon, color);
+
+                ImGui.TableNextColumn();
+                ImGui.TextColored(Ui.Dim, row.Part.Kind);
+
+                ImGui.TableNextColumn();
+                Ui.IconFit(textures, row.Part.IconId, size);
+                ImGui.SameLine(0, 6 * Ui.Scale);
+                ImGui.TextUnformatted(row.Part.Name);
+
+                ImGui.TableNextColumn();
+                if (row.Why != null)
+                    ImGui.TextColored(Ui.Dim, row.Why);
+            }
+        }
+
+        // one table for both lists, so every column lines up
+        using var table = ImRaii.Table("##Plan", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoPadOuterX);
+        if (!table)
+            return;
+
+        void Title(string text, Vector4 color)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.Dummy(new Vector2(0, 2 * Ui.Scale));
+            ImGui.TableNextColumn();
+            ImGui.Dummy(new Vector2(0, 2 * Ui.Scale));
+            ImGui.TextColored(color, text);
+        }
+
+        if (applies.Count > 0 || plan.Settings)
+        {
+            Title("Will be applied", Ui.Good);
+            Rows(applies, FontAwesomeIcon.Check, Ui.Good);
+            if (plan.Settings)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                Ui.Icon(FontAwesomeIcon.Check, Ui.Good);
+                ImGui.TableNextColumn();
+                ImGui.TextColored(Ui.Dim, "Settings");
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted("Camera, lighting, head and eyes");
+            }
+        }
+
+        if (stays.Count > 0)
+        {
+            Title("Stays as yours", Ui.Bad);
+            Rows(stays, FontAwesomeIcon.Times, Ui.Bad);
         }
     }
 
@@ -201,23 +340,28 @@ public sealed class ApplyControls(
             _openPopup = null;
         }
 
-        var buttonSize = new Vector2(120 * Ui.Scale, 0);
-
-        // --- confirm portrait
+        // --- what will be applied, before applying
         ImGui.SetNextWindowPos(ImGui.GetMainViewport().GetCenter(), ImGuiCond.Appearing, new Vector2(0.5f));
         using (var popup = ImRaii.PopupModal(ConfirmPortraitPopup, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            if (popup.Success && _pendingPreset is { } pendingPreset)
+            if (popup.Success && _pendingPreset is { } pendingPreset && _pendingPlan is { } plan)
             {
-                ImGui.TextUnformatted(_pendingMissing.Count == 1
-                    ? "The portrait will be applied without 1 part you don't have."
-                    : $"The portrait will be applied without {_pendingMissing.Count} parts you don't have.");
-                plateItems.DrawMissingList(_pendingMissing);
+                DrawPlan(plan);
+
                 ImGui.Spacing();
-                ImGui.TextColored(Ui.Dim, "Tip: hold Ctrl when clicking Apply to choose the parts yourself.");
+                ImGui.Separator();
                 ImGui.Spacing();
 
-                if (ImGui.Button("Apply", buttonSize))
+                var onlyMissing = pluginConfig.ApplySummaryOnlyWhenMissing;
+                if (ImGui.Checkbox("Only show this when something stays as yours", ref onlyMissing))
+                {
+                    pluginConfig.ApplySummaryOnlyWhenMissing = onlyMissing;
+                    pluginConfig.Save();
+                }
+
+                ImGui.Spacing();
+
+                if (Ui.AccentButton(FontAwesomeIcon.Magic, "Apply"))
                 {
                     actions.Apply(pendingPreset, _pendingFlags, choose: false, gearset: _pendingGearset);
                     _pendingPreset = null;
@@ -225,13 +369,24 @@ public sealed class ApplyControls(
                 }
 
                 ImGui.SameLine();
-                if (ImGui.Button("Cancel", buttonSize))
+                if (Ui.Button(FontAwesomeIcon.ListUl, "Choose parts..."))
+                {
+                    actions.Apply(pendingPreset, _pendingFlags, choose: true, gearset: _pendingGearset);
+                    _pendingPreset = null;
+                    ImGui.CloseCurrentPopup();
+                }
+
+                ImGui.SameLine();
+                if (Ui.Button(FontAwesomeIcon.Times, "Cancel"))
                 {
                     _pendingPreset = null;
                     ImGui.CloseCurrentPopup();
                 }
             }
+            else if (popup.Success)
+            {
+                ImGui.CloseCurrentPopup();
+            }
         }
-
     }
 }

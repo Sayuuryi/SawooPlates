@@ -42,6 +42,9 @@ public class PluginConfig : IPluginConfiguration
     /// <summary>Name of the look of the windows (see <c>Windows.Theme</c>).</summary>
     public string Theme { get; set; } = "Sawoo Gold";
 
+    /// <summary>Show what a portrait will change before applying it only when a part will be left out.</summary>
+    public bool ApplySummaryOnlyWhenMissing { get; set; }
+
     /// <summary>Where JSON files are saved. Empty: a SawooPlates folder in Pictures.</summary>
     public string ExportFolder { get; set; } = string.Empty;
 

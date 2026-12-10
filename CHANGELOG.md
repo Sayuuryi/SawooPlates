@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.4.0]
+
+### Portraits
+- Applying a portrait no longer leads to "You have not fulfilled the requirements" on Save: parts the Portrait Editor doesn't offer for that gear set (locked, or a pose of another job) stay as they are
+- Expressions are checked too; before, a locked expression was put in anyway
+- The message after applying names the parts that were left out
+- Before applying, a summary shows where it goes (gear set), what will be applied and what stays yours, with the reason: you don't have it, not for this job, or not in this portrait
+- From the summary: Apply, Choose parts... or Cancel; a setting (also in the summary) shows it only when something stays yours
+- Poses of one job are checked against the target gear set's job before applying
+- The Apply button's tooltip shows the same summary
+
 ## [1.0.3.0]
 
 ### Portraits

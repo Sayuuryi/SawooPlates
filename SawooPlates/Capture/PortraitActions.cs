@@ -245,8 +245,12 @@ public sealed class PortraitActions(
             return;
         }
 
-        bannerService.ImportPresetToState(preset, flags);
-        captureService.Notify("Applied to your portrait. Press Save in the Portrait Editor to keep it.");
+        var skipped = bannerService.ImportPresetToState(preset, flags);
+        if (skipped.Count == 0)
+            captureService.Notify("Applied to your portrait. Press Save in the Portrait Editor to keep it.");
+        else
+            captureService.Notify($"Applied without the {string.Join(", ", skipped)}: not available for this gear set, so yours stay. Press Save to keep it.",
+                NotificationType.Warning);
     }
 
     /// <summary>Deletes a preset from the Preset Browser together with its thumbnail.</summary>

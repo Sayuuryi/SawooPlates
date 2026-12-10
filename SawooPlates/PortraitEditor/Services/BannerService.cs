@@ -50,6 +50,82 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
         return IsBannerConditionUnlocked(bannerDecoration.UnlockCondition.RowId);
     }
 
+    /// <summary>True when the expression's emote is unlocked; "None" always is.</summary>
+    public bool IsExpressionUnlocked(uint id)
+    {
+        if (id == 0)
+            return true;
+
+        if (!_excelService.TryGetRow<BannerFacial>(id, out var facial))
+            return false;
+
+        var emote = facial.Emote.RowId;
+        return emote == 0 || FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance()->IsEmoteUnlocked((ushort)emote);
+    }
+
+    /// <summary>The portrait parts that depend on what you have.</summary>
+    public enum PortraitPart { Background, Frame, Accent, Pose, Expression }
+
+    /// <summary>
+    /// Whether the open Portrait Editor offers the row for its gear set (the list the game checks on Save).
+    /// Null while no editor is open.
+    /// </summary>
+    public bool? EditorOffers(PortraitPart part, ushort id)
+    {
+        var agent = AgentBannerEditor.Instance();
+        if (agent == null || agent->EditorState == null || !AddonUtil.IsAddonOpen(AgentId.BannerEditor))
+            return null;
+
+        var state = agent->EditorState;
+        return part switch
+        {
+            PortraitPart.Background => Offered(&state->Backgrounds, id),
+            PortraitPart.Frame => Offered(&state->Frames, id),
+            PortraitPart.Accent => Offered(&state->Accents, id),
+            PortraitPart.Pose => Offered(&state->Poses, id),
+            _ => Offered(&state->Expressions, id),
+        };
+    }
+
+    private readonly Dictionary<string, System.Reflection.PropertyInfo?> _jobColumns = [];
+
+    /// <summary>True when the pose can be used by the job; poses of one job (battle stances...) can't go on another job's portrait.</summary>
+    public bool IsPoseForJob(uint poseId, byte jobId)
+    {
+        if (jobId == 0 || !_excelService.TryGetRow<BannerTimeline>(poseId, out var pose))
+            return true;
+
+        var category = pose.AcceptClassJobCategory;
+        if (category.RowId == 0 || !category.IsValid || !_excelService.TryGetRow<ClassJob>(jobId, out var job))
+            return true;
+
+        // ClassJobCategory has one column per job, named by its abbreviation
+        var abbreviation = job.Abbreviation.ExtractText();
+        if (!_jobColumns.TryGetValue(abbreviation, out var column))
+            _jobColumns[abbreviation] = column = typeof(ClassJobCategory).GetProperty(abbreviation);
+
+        return column?.GetValue(category.Value) is not bool allowed || allowed;
+    }
+
+    /// <summary>
+    /// True when the open editor lists the row for its gear set. That list is what the game checks on Save:
+    /// unlocked rows only, and for poses only the gear set's job. An empty list (not built yet) doesn't block anything.
+    /// </summary>
+    private static bool Offered(AgentBannerEditorState.Dataset* dataset, ushort id)
+    {
+        if (id == 0 || dataset->UnlockedEntriesCount == 0)
+            return true;
+
+        for (var i = 0; i < dataset->UnlockedEntriesCount; i++)
+        {
+            var entry = dataset->UnlockedEntries[i];
+            if (entry != null && entry->RowId == id && entry->Row != 0)
+                return true;
+        }
+
+        return false;
+    }
+
     public bool IsBannerTimelineUnlocked(uint id)
     {
         if (!_excelService.TryGetRow<BannerTimeline>(id, out var bannerTimeline))
@@ -107,18 +183,41 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
             : _textService.GetAddonText(624);
     }
 
-    public void ImportPresetToState(PortraitPresetData? preset, ImportFlags importFlags = ImportFlags.All)
+    /// <summary>
+    /// Writes a preset into the open Portrait Editor. Parts the editor doesn't offer for this gear set (locked, or a pose
+    /// of another job) stay as they are, since the game refuses to save them. Returns the names of those parts.
+    /// </summary>
+    public List<string> ImportPresetToState(PortraitPresetData? preset, ImportFlags importFlags = ImportFlags.All)
     {
+        var skipped = new List<string>();
         if (preset == null)
-            return;
+            return skipped;
 
         if (!AddonUtil.TryGetAddon<AddonBannerEditor>(AgentId.BannerEditor, out var addonBannerEditor))
-            return;
+            return skipped;
 
         _logger.Debug("Importing Preset {exportedString} with ImportFlags {importFlags}", preset.ToExportedString(), importFlags.ToString());
 
         var state = AgentBannerEditor.Instance()->EditorState;
         var bannerEntry = state->BannerEntry;
+
+        bool Allowed(ImportFlags flag, bool unlocked, AgentBannerEditorState.Dataset* dataset, ushort id, string name)
+        {
+            if (!importFlags.HasFlag(flag))
+                return false;
+
+            if (unlocked && Offered(dataset, id))
+                return true;
+
+            skipped.Add(name);
+            return false;
+        }
+
+        var bgAllowed = Allowed(ImportFlags.BannerBg, IsBannerBgUnlocked(preset.BannerBg), &state->Backgrounds, preset.BannerBg, "background");
+        var frameAllowed = Allowed(ImportFlags.BannerFrame, IsBannerFrameUnlocked(preset.BannerFrame), &state->Frames, preset.BannerFrame, "frame");
+        var decorationAllowed = Allowed(ImportFlags.BannerDecoration, IsBannerDecorationUnlocked(preset.BannerDecoration), &state->Accents, preset.BannerDecoration, "accent");
+        var poseAllowed = Allowed(ImportFlags.BannerTimeline, IsBannerTimelineUnlocked(preset.BannerTimeline), &state->Poses, preset.BannerTimeline, "pose");
+        var expressionAllowed = Allowed(ImportFlags.Expression, IsExpressionUnlocked(preset.Expression), &state->Expressions, preset.Expression, "expression");
 
         // read current portrait and then overwrite what the flags allow below
         var tempPortraitData = stackalloc ExportedPortraitData[1];
@@ -126,27 +225,23 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
         state->CharaView->ExportPortraitData(tempPortraitData);
 
         var hasBgChanged =
-            importFlags.HasFlag(ImportFlags.BannerBg) &&
-            IsBannerBgUnlocked(preset.BannerBg) &&
+            bgAllowed &&
             tempPortraitData->BannerBg != preset.BannerBg;
 
         var hasFrameChanged =
-            importFlags.HasFlag(ImportFlags.BannerFrame) &&
-            IsBannerFrameUnlocked(preset.BannerFrame) &&
+            frameAllowed &&
             bannerEntry.BannerFrame != preset.BannerFrame;
 
         var hasDecorationChanged =
-            importFlags.HasFlag(ImportFlags.BannerDecoration) &&
-            IsBannerDecorationUnlocked(preset.BannerDecoration) &&
+            decorationAllowed &&
             bannerEntry.BannerDecoration != preset.BannerDecoration;
 
         var hasBannerTimelineChanged =
-            importFlags.HasFlag(ImportFlags.BannerTimeline) &&
-            IsBannerTimelineUnlocked(preset.BannerTimeline) &&
+            poseAllowed &&
             tempPortraitData->BannerTimeline != preset.BannerTimeline;
 
         var hasExpressionChanged =
-            importFlags.HasFlag(ImportFlags.Expression) &&
+            expressionAllowed &&
             tempPortraitData->Expression != preset.Expression;
 
         var hasAmbientLightingBrightnessChanged =
@@ -474,6 +569,7 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
         );
 
         _logger.Debug("Import complete");
+        return skipped;
     }
 
     private static int GetUnlockedIndex(AgentBannerEditorState.Dataset* dataset, ushort id)
