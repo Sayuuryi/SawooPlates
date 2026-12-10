@@ -118,6 +118,30 @@ public sealed class PortraitActions(
         }
     }
 
+    /// <summary>A gear set, for picking whose portrait to change.</summary>
+    public readonly record struct Gearset(int Id, string Name, byte JobId, bool Current);
+
+    /// <summary>Your gear sets in the game's order. Framework thread.</summary>
+    public unsafe List<Gearset> Gearsets()
+    {
+        var list = new List<Gearset>();
+        var module = RaptureGearsetModule.Instance();
+        if (module == null)
+            return list;
+
+        for (var i = 0; i < 100; i++)
+        {
+            if (!module->IsValidGearset(i))
+                continue;
+
+            var entry = module->GetGearset(i);
+            if (entry != null)
+                list.Add(new Gearset(i, entry->NameString, entry->ClassJob, i == module->CurrentGearsetIndex));
+        }
+
+        return list;
+    }
+
     /// <summary>The editor is open and its character has loaded, so an import isn't overwritten by the editor's own load.</summary>
     private unsafe bool EditorReady
     {
@@ -147,10 +171,11 @@ public sealed class PortraitActions(
         => Apply(capture.Preset, GetImportFlags(capture), choose);
 
     /// <summary>
-    /// Applies a preset to the Portrait Editor, opening it for your current gearset first when it's closed.
+    /// Applies a preset to the Portrait Editor, opening it first when it's closed: for <paramref name="gearset"/>,
+    /// or for your current gear set (the portrait your Adventurer Plate shows) when none is given.
     /// With <paramref name="choose"/> (or Ctrl held) it opens Advanced Import so the user picks the fields.
     /// </summary>
-    public void Apply(PortraitPresetData preset, ImportFlags flags = ImportFlags.All, bool? choose = null)
+    public void Apply(PortraitPresetData preset, ImportFlags flags = ImportFlags.All, bool? choose = null, int? gearset = null)
     {
         var pick = choose ?? ImGui.GetIO().KeyCtrl;
         if (CanApply)
@@ -161,7 +186,7 @@ public sealed class PortraitActions(
 
         framework.RunOnFrameworkThread(() =>
         {
-            if (!OpenEditor())
+            if (!OpenEditor(gearset))
             {
                 captureService.Notify(textService.Translate("SawooPlates.Notification.OpenEditorFirst"), NotificationType.Warning);
                 return;
@@ -172,14 +197,14 @@ public sealed class PortraitActions(
         });
     }
 
-    private unsafe bool OpenEditor()
+    private unsafe bool OpenEditor(int? gearset)
     {
         var gearsets = RaptureGearsetModule.Instance();
         var agent = AgentGearSet.Instance();
         if (gearsets == null || agent == null)
             return false;
 
-        var id = gearsets->CurrentGearsetIndex;
+        var id = gearset ?? gearsets->CurrentGearsetIndex;
         if (!gearsets->IsValidGearset(id))
             return false;
 

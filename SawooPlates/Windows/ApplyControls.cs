@@ -12,12 +12,14 @@ public sealed class ApplyControls(
     PortraitActions actions,
     PlateDesignApplier designApplier,
     PlateItems plateItems,
-    PlatePartsWindow partsWindow)
+    PlatePartsWindow partsWindow,
+    ITextureProvider textures)
 {
     private const string ConfirmPortraitPopup = "Apply portrait?##SawooConfirmPortrait";
 
     private PortraitPresetData? _pendingPreset;
     private ImportFlags _pendingFlags;
+    private int? _pendingGearset;
     private List<PlateItems.PartInfo> _pendingMissing = [];
 
 
@@ -42,15 +44,19 @@ public sealed class ApplyControls(
         var portraitMissing = Missing(plateItems.GetParts(null, preset, "Portrait", frameKnown, decorationKnown));
 
         var canPortrait = actions.CanApplyOrOpen;
-        if (Ui.Button(FontAwesomeIcon.Magic, label, !canPortrait))
+
+        void Apply(int? gearset)
         {
             if (ImGui.GetIO().KeyCtrl)
-                actions.Apply(preset, flags, choose: true);
+                actions.Apply(preset, flags, choose: true, gearset: gearset);
             else if (portraitMissing.Count > 0)
-                Ask(ConfirmPortraitPopup, () => { _pendingPreset = preset; _pendingFlags = flags; _pendingMissing = portraitMissing; });
+                Ask(ConfirmPortraitPopup, () => { _pendingPreset = preset; _pendingFlags = flags; _pendingMissing = portraitMissing; _pendingGearset = gearset; });
             else
-                actions.Apply(preset, flags);
+                actions.Apply(preset, flags, gearset: gearset);
         }
+
+        if (Ui.Button(FontAwesomeIcon.Magic, label, !canPortrait))
+            Apply(null);
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
@@ -70,7 +76,64 @@ public sealed class ApplyControls(
             plateItems.DrawMissingList(portraitMissing);
         }
 
+        // right against the button: the same portrait, on another gear set
+        ImGui.SameLine(0, 2 * Ui.Scale);
+        var menu = $"##GearsetMenu{ImGui.GetID(label)}";
+        if (Ui.IconButton($"Gearsets{label}", FontAwesomeIcon.CaretDown, "Apply to another gear set's portrait", disabled: !canPortrait))
+            ImGui.OpenPopup(menu);
+
+        using (var popup = ImRaii.Popup(menu))
+        {
+            if (popup)
+                DrawGearsetMenu(Apply);
+        }
+
         DrawPopups();
+    }
+
+    private void DrawGearsetMenu(Action<int?> apply)
+    {
+        ImGui.TextColored(Ui.Dim, "Apply to the portrait of");
+        ImGui.Separator();
+
+        // the open editor already belongs to one gear set
+        if (actions.CanApply)
+        {
+            if (ImGui.MenuItem("The open Portrait Editor"))
+                apply(null);
+            return;
+        }
+
+        var gearsets = actions.Gearsets();
+        if (gearsets.Count == 0)
+        {
+            ImGui.TextColored(Ui.Dim, "No gear sets");
+            return;
+        }
+
+        var icon = ImGui.GetTextLineHeight();
+        using var child = ImRaii.Child("##Gearsets", new Vector2(260 * Ui.Scale, Math.Min(gearsets.Count, 12) * ImGui.GetTextLineHeightWithSpacing() + 4 * Ui.Scale));
+        foreach (var gearset in gearsets)
+        {
+            using var id = ImRaii.PushId(gearset.Id);
+            var start = ImGui.GetCursorPos();
+            if (ImGui.Selectable($"##{gearset.Id}", false, ImGuiSelectableFlags.None, new Vector2(0, icon)))
+            {
+                apply(gearset.Id);
+                ImGui.CloseCurrentPopup();
+            }
+
+            // job icon, number and name on one line, inside the row
+            ImGui.SetCursorPos(start);
+            Ui.JobIcon(textures, gearset.JobId, icon);
+            ImGui.SameLine(0, 6 * Ui.Scale);
+            ImGui.TextUnformatted($"{gearset.Id + 1}. {gearset.Name}");
+            if (gearset.Current)
+            {
+                ImGui.SameLine(0, 6 * Ui.Scale);
+                ImGui.TextColored(Ui.Accent, "current");
+            }
+        }
     }
 
     /// <summary>
@@ -156,7 +219,7 @@ public sealed class ApplyControls(
 
                 if (ImGui.Button("Apply", buttonSize))
                 {
-                    actions.Apply(pendingPreset, _pendingFlags, choose: false);
+                    actions.Apply(pendingPreset, _pendingFlags, choose: false, gearset: _pendingGearset);
                     _pendingPreset = null;
                     ImGui.CloseCurrentPopup();
                 }

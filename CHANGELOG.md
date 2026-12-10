@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.3.0]
+
+### Portraits
+- Next to every Apply portrait button, a ▾ menu lists your gear sets: the portrait goes to the one you pick instead of only your current gear set (the one your Adventurer Plate shows)
+
 ## [1.0.2.0]
 
 ### Plate codes
