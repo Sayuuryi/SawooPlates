@@ -113,7 +113,7 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
     /// </summary>
     private static bool Offered(AgentBannerEditorState.Dataset* dataset, ushort id)
     {
-        if (id == 0 || dataset->UnlockedEntriesCount == 0)
+        if (dataset->UnlockedEntriesCount == 0)
             return true;
 
         for (var i = 0; i < dataset->UnlockedEntriesCount; i++)
@@ -162,6 +162,46 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
         return _unlockCache.TryGetValue(id, out var known) ? known : null;
     }
 
+    private readonly Dictionary<uint, List<string>?> _poseJobs = [];
+
+    /// <summary>
+    /// The jobs that can use a pose, or null when it isn't tied to a few jobs (general poses).
+    /// Job poses (battle stances, job actions) show that job's weapon, so they need a gear set of that job.
+    /// </summary>
+    public List<string>? GetPoseJobs(uint poseId)
+    {
+        if (_poseJobs.TryGetValue(poseId, out var cached))
+            return cached;
+
+        List<string>? jobs = null;
+        if (_excelService.TryGetRow<BannerTimeline>(poseId, out var pose) && pose.AcceptClassJobCategory.RowId != 0)
+        {
+            jobs = [];
+            foreach (var job in _excelService.GetSheet<ClassJob>())
+            {
+                if (job.RowId == 0 || job.Abbreviation.IsEmpty || !IsPoseForJob(poseId, (byte)job.RowId))
+                    continue;
+
+                // jobs only, not the classes they come from (Gladiator when Paladin is there too)
+                if (IsBaseClass(job))
+                    continue;
+
+                jobs.Add(job.Name.ExtractText());
+            }
+
+            // many jobs: a general pose
+            if (jobs.Count == 0 || jobs.Count > 6)
+                jobs = null;
+        }
+
+        _poseJobs[poseId] = jobs;
+        return jobs;
+    }
+
+    /// <summary>True for a class that a job grows out of, like Gladiator for Paladin.</summary>
+    private bool IsBaseClass(ClassJob job)
+        => _excelService.GetSheet<ClassJob>().Any(j => j.RowId != job.RowId && j.ClassJobParent.RowId == job.RowId);
+
     public string GetBannerTimelineName(uint id)
     {
         if (!_excelService.TryGetRow<BannerTimeline>(id, out var bannerTimeline))
@@ -201,9 +241,13 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
         var state = AgentBannerEditor.Instance()->EditorState;
         var bannerEntry = state->BannerEntry;
 
-        bool Allowed(ImportFlags flag, bool unlocked, AgentBannerEditorState.Dataset* dataset, ushort id, string name)
+        bool Allowed(ImportFlags flag, bool unlocked, AgentBannerEditorState.Dataset* dataset, ushort id, string name, bool zeroIsNone = false)
         {
             if (!importFlags.HasFlag(flag))
+                return false;
+
+            // codes from ffxivcharacrad.xyz use 0 for "not in this code"; it isn't a choice the game accepts on Save
+            if (id == 0 && !zeroIsNone)
                 return false;
 
             if (unlocked && Offered(dataset, id))
@@ -217,7 +261,7 @@ public unsafe class BannerService(IPluginLog _logger, ExcelService _excelService
         var frameAllowed = Allowed(ImportFlags.BannerFrame, IsBannerFrameUnlocked(preset.BannerFrame), &state->Frames, preset.BannerFrame, "frame");
         var decorationAllowed = Allowed(ImportFlags.BannerDecoration, IsBannerDecorationUnlocked(preset.BannerDecoration), &state->Accents, preset.BannerDecoration, "accent");
         var poseAllowed = Allowed(ImportFlags.BannerTimeline, IsBannerTimelineUnlocked(preset.BannerTimeline), &state->Poses, preset.BannerTimeline, "pose");
-        var expressionAllowed = Allowed(ImportFlags.Expression, IsExpressionUnlocked(preset.Expression), &state->Expressions, preset.Expression, "expression");
+        var expressionAllowed = Allowed(ImportFlags.Expression, IsExpressionUnlocked(preset.Expression), &state->Expressions, preset.Expression, "expression", zeroIsNone: true);
 
         // read current portrait and then overwrite what the flags allow below
         var tempPortraitData = stackalloc ExportedPortraitData[1];

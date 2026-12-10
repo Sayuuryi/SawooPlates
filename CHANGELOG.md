@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.5.0]
+
+### Poses
+- A pose tied to a few jobs shows them next to its name (Recent, Presets, Share and the apply summary), and its tooltip says it needs a gear set of that job, since it shows that job's weapon
+
+### Applying portraits
+- A code with background, frame, accent or pose 0 (not in the code, common on ffxivcharacrad.xyz) leaves yours as it is; before, the frame and accent were set to "None", which the game refuses to save
+- The parts list and the apply summary show those parts as "Not in this code"
+- When the Portrait Editor doesn't open, a second way to open it is tried; after 4 seconds the Sawoo Plates window comes back with a message instead of staying hidden for 15
+- After applying, the editor is checked; if it put its saved portrait back while loading, the portrait is applied again (up to 3 times)
+- The "Applied" message shows only once the editor really has the portrait
+- Choose parts waits for the menu bar instead of applying everything, and says so when the Portrait Editor tools are off
+- Each step of applying is written to the Dalamud log
+
 ## [1.0.4.0]
 
 ### Portraits

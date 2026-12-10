@@ -293,21 +293,33 @@ public sealed class PlateItems(
         // --- portrait
         var portrait = new List<Row>();
 
-        if (excel.TryGetRow<BannerBg>(preset.BannerBg, out var bg))
+        // 0: the code doesn't have that part, and applying it leaves yours
+        if (preset.BannerBg == 0)
+            portrait.Add(new Row(0, "Not in this code", "Background", Ownership.Unknown("Yours stays.")));
+        else if (excel.TryGetRow<BannerBg>(preset.BannerBg, out var bg))
             portrait.Add(new Row((uint)bg.Icon, bg.Name.ToString(), "Background", collection.BannerBg(preset.BannerBg), PreviewId: (uint)bg.Image));
 
         if (!frameKnown)
             portrait.Add(new Row(0, "Not shown on this screen", "Frame", Ownership.Unknown("Party and MVP portraits don't show the frame.")));
+        else if (preset.BannerFrame == 0)
+            portrait.Add(new Row(0, "Not in this code", "Frame", Ownership.Unknown("Yours stays.")));
         else if (excel.TryGetRow<BannerFrame>(preset.BannerFrame, out var frame))
             portrait.Add(new Row((uint)frame.Icon, frame.Name.ToString(), "Frame", collection.BannerFrame(preset.BannerFrame), PreviewId: (uint)frame.Image));
 
         if (!decorationKnown)
             portrait.Add(new Row(0, "Not shown on this screen", "Accent", Ownership.Unknown("Party and MVP portraits don't show the accent.")));
+        else if (preset.BannerDecoration == 0)
+            portrait.Add(new Row(0, "Not in this code", "Accent", Ownership.Unknown("Yours stays.")));
         else if (excel.TryGetRow<BannerDecoration>(preset.BannerDecoration, out var accent))
             portrait.Add(new Row((uint)accent.Icon, accent.Name.ToString(), "Accent", collection.BannerDecoration(preset.BannerDecoration), PreviewId: (uint)accent.Image));
 
         var poseIcon = excel.TryGetRow<BannerTimeline>(preset.BannerTimeline, out var pose) ? (uint)pose.Icon : 0u;
-        portrait.Add(new Row(poseIcon, bannerService.GetBannerTimelineName(preset.BannerTimeline), "Pose", collection.BannerTimeline(preset.BannerTimeline)));
+        var poseName = bannerService.GetBannerTimelineName(preset.BannerTimeline);
+        var poseJobs = bannerService.GetPoseJobs(preset.BannerTimeline);
+        if (poseJobs != null)
+            poseName = $"{poseName} · {string.Join(", ", poseJobs)}";
+        portrait.Add(new Row(poseIcon, poseName, "Pose", collection.BannerTimeline(preset.BannerTimeline),
+            Extra: poseJobs == null ? null : $"Only on a {string.Join(" or ", poseJobs)} gear set: the pose shows that job's weapon."));
 
         if (preset.Expression == 0)
         {

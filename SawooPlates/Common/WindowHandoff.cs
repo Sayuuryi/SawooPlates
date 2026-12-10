@@ -22,6 +22,13 @@ public sealed class WindowHandoff(IFramework framework)
         Check(generation, editorOpen, seen: false, giveUpAt: DateTime.UtcNow + OpenTimeout);
     }
 
+    /// <summary>Brings the window back now, for when the editor won't open after all.</summary>
+    public void Restore()
+    {
+        ++_generation;
+        Visibility?.Invoke(true);
+    }
+
     private void Check(int generation, Func<bool> editorOpen, bool seen, DateTime giveUpAt)
     {
         if (generation != _generation)

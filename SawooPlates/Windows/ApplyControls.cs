@@ -186,7 +186,8 @@ public sealed class ApplyControls(
             };
 
             string? why = null;
-            if (part.Own.State == OwnState.Unknown || (slot != null && !flags.HasFlag(slot.Value.Flag)))
+            var absent = slot is { Part: not PortraitPart.Expression, Id: 0 }; // 0: the code doesn't have it
+            if (absent || part.Own.State == OwnState.Unknown || (slot != null && !flags.HasFlag(slot.Value.Flag)))
                 why = "not in this portrait";
             else if (part.Own.State == OwnState.Missing)
                 why = "you don't have it";

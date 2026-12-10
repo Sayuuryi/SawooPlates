@@ -178,67 +178,128 @@ public sealed class PortraitActions(
     public void Apply(PortraitPresetData preset, ImportFlags flags = ImportFlags.All, bool? choose = null, int? gearset = null)
     {
         var pick = choose ?? ImGui.GetIO().KeyCtrl;
+        if (pick && !pluginConfig.EnablePortraitEditorTools)
+        {
+            captureService.Notify("Choosing parts needs the Portrait Editor tools. Turn them on in Settings.", NotificationType.Warning);
+            return;
+        }
+
         if (CanApply)
         {
-            ApplyNow(preset, flags, pick);
+            framework.RunOnFrameworkThread(() => ApplyWhenReady(preset, flags, pick, DateTime.UtcNow.AddSeconds(10)));
             return;
         }
 
         framework.RunOnFrameworkThread(() =>
         {
-            if (!OpenEditor(gearset))
+            log.Information("Apply: opening the Portrait Editor for gear set {gearset}", gearset?.ToString() ?? "current");
+            if (!OpenEditor(gearset, fallback: false))
             {
                 captureService.Notify(textService.Translate("SawooPlates.Notification.OpenEditorFirst"), NotificationType.Warning);
                 return;
             }
 
             handoff.StepAside(() => CanApply);
-            ApplyWhenReady(preset, flags, pick, DateTime.UtcNow.AddSeconds(10));
+            WaitForEditor(preset, flags, pick, gearset, DateTime.UtcNow, triedFallback: false);
         });
     }
 
-    private unsafe bool OpenEditor(int? gearset)
+    /// <summary>The game's own way first; when that opens nothing, the Portrait Editor's own entry point.</summary>
+    private unsafe bool OpenEditor(int? gearset, bool fallback)
     {
         var gearsets = RaptureGearsetModule.Instance();
-        var agent = AgentGearSet.Instance();
-        if (gearsets == null || agent == null)
+        if (gearsets == null)
             return false;
 
         var id = gearset ?? gearsets->CurrentGearsetIndex;
         if (!gearsets->IsValidGearset(id))
             return false;
 
-        agent->OpenBannerEditorForGearset(id);
-        return true;
+        if (!fallback)
+        {
+            var agent = AgentGearSet.Instance();
+            if (agent == null)
+                return false;
+
+            agent->OpenBannerEditorForGearset(id);
+            return true;
+        }
+
+        // the editor counts only enabled gear sets
+        for (var enabled = 0; enabled < 100; enabled++)
+        {
+            if (gearsets->ResolveIdFromEnabledIndex((byte)enabled) != id)
+                continue;
+
+            var editor = AgentBannerEditor.Instance();
+            if (editor == null)
+                return false;
+
+            editor->OpenForGearset(enabled);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Waits for the editor window; tries the other way to open it once, then gives up quickly so the window comes back.</summary>
+    private void WaitForEditor(PortraitPresetData preset, ImportFlags flags, bool pick, int? gearset, DateTime started, bool triedFallback)
+    {
+        if (CanApply)
+        {
+            log.Information("Apply: Portrait Editor is open");
+            ApplyWhenReady(preset, flags, pick, DateTime.UtcNow.AddSeconds(10));
+            return;
+        }
+
+        var waited = DateTime.UtcNow - started;
+        if (!triedFallback && waited > TimeSpan.FromSeconds(1.5))
+        {
+            log.Information("Apply: the editor didn't open, trying its own entry point");
+            OpenEditor(gearset, fallback: true);
+            triedFallback = true;
+        }
+        else if (waited > TimeSpan.FromSeconds(4))
+        {
+            log.Warning("Apply: the Portrait Editor didn't open");
+            handoff.Restore();
+            captureService.Notify("The Portrait Editor didn't open (it can't while in combat or in some duties). Nothing was changed.", NotificationType.Warning);
+            return;
+        }
+
+        _ = framework.RunOnTick(() => WaitForEditor(preset, flags, pick, gearset, started, triedFallback), TimeSpan.FromMilliseconds(200));
     }
 
     private void ApplyWhenReady(PortraitPresetData preset, ImportFlags flags, bool pick, DateTime giveUpAt)
     {
-        if (EditorReady)
+        // choosing parts happens in the menu bar's Advanced Import, so that has to be there too
+        if (EditorReady && (!pick || menuBar.IsOpen))
         {
             // give the editor a moment to finish setting up before changing it
             _ = framework.RunOnTick(() =>
             {
                 if (CanApply)
-                    ApplyNow(preset, flags, pick);
-            }, TimeSpan.FromSeconds(1));
+                    ApplyNow(preset, flags, pick, attempt: 1);
+            }, TimeSpan.FromMilliseconds(600));
             return;
         }
 
-        if (DateTime.UtcNow > giveUpAt)
+        if (!CanApply || DateTime.UtcNow > giveUpAt)
         {
-            captureService.Notify("The Portrait Editor didn't open. Open it and try again.", NotificationType.Warning);
+            log.Warning("Apply: the Portrait Editor wasn't ready (open: {open})", CanApply);
+            captureService.Notify("The Portrait Editor didn't finish loading. Nothing was changed; try again.", NotificationType.Warning);
             return;
         }
 
         _ = framework.RunOnTick(() => ApplyWhenReady(preset, flags, pick, giveUpAt), TimeSpan.FromMilliseconds(200));
     }
 
-    private void ApplyNow(PortraitPresetData preset, ImportFlags flags, bool pick)
+    private void ApplyNow(PortraitPresetData preset, ImportFlags flags, bool pick, int attempt)
     {
-        // Ctrl+click: pick which parts to take; plain click: apply everything right away
-        if (pick && menuBar.IsOpen)
+        // pick which parts to take; otherwise apply everything right away
+        if (pick)
         {
+            log.Information("Apply: opening Advanced Import");
             clipboardService.ClipboardPreset = preset;
             clipboardService.CurrentImportFlags = flags;
             menuBarState.OpenOverlay<AdvancedImportOverlay>();
@@ -246,11 +307,52 @@ public sealed class PortraitActions(
         }
 
         var skipped = bannerService.ImportPresetToState(preset, flags);
-        if (skipped.Count == 0)
-            captureService.Notify("Applied to your portrait. Press Save in the Portrait Editor to keep it.");
-        else
-            captureService.Notify($"Applied without the {string.Join(", ", skipped)}: not available for this gear set, so yours stay. Press Save to keep it.",
-                NotificationType.Warning);
+        log.Information("Apply: applied (attempt {attempt}, left out: {skipped})", attempt, skipped.Count == 0 ? "nothing" : string.Join(", ", skipped));
+
+        // the editor can still be loading the saved portrait and put it back over ours: check, and apply again if so
+        _ = framework.RunOnTick(() =>
+        {
+            if (!CanApply)
+                return;
+
+            if (Took(preset, flags, skipped))
+            {
+                if (skipped.Count == 0)
+                    captureService.Notify("Applied to your portrait. Press Save in the Portrait Editor to keep it.");
+                else
+                    captureService.Notify($"Applied without the {string.Join(", ", skipped)}: not available for this gear set, so yours stay. Press Save to keep it.",
+                        NotificationType.Warning);
+                return;
+            }
+
+            if (attempt < 3)
+            {
+                log.Information("Apply: the editor changed it back, applying again");
+                ApplyNow(preset, flags, pick: false, attempt + 1);
+            }
+            else
+            {
+                log.Warning("Apply: the editor kept its own portrait after {attempts} tries", attempt);
+                captureService.Notify("The Portrait Editor didn't take the portrait. Try Apply again.", NotificationType.Warning);
+            }
+        }, TimeSpan.FromMilliseconds(700));
+    }
+
+    /// <summary>True when the editor shows what was applied (parts that were left out don't count).</summary>
+    private bool Took(PortraitPresetData preset, ImportFlags flags, List<string> skipped)
+    {
+        var now = SawooPlates.PortraitEditor.PortraitPresetExtensions.FromState();
+
+        bool Same(ImportFlags flag, string part, bool equal) => !flags.HasFlag(flag) || skipped.Contains(part) || equal;
+
+        // 0 means the code doesn't have that part, so it was left alone
+        return Same(ImportFlags.BannerBg, "background", preset.BannerBg == 0 || now.BannerBg == preset.BannerBg)
+               && Same(ImportFlags.BannerFrame, "frame", preset.BannerFrame == 0 || now.BannerFrame == preset.BannerFrame)
+               && Same(ImportFlags.BannerDecoration, "accent", preset.BannerDecoration == 0 || now.BannerDecoration == preset.BannerDecoration)
+               && Same(ImportFlags.BannerTimeline, "pose", preset.BannerTimeline == 0 || now.BannerTimeline == preset.BannerTimeline)
+               && Same(ImportFlags.Expression, "expression", now.Expression == preset.Expression)
+               && Same(ImportFlags.CameraZoom, string.Empty, now.CameraZoom == preset.CameraZoom)
+               && Same(ImportFlags.ImageRotation, string.Empty, now.ImageRotation == preset.ImageRotation);
     }
 
     /// <summary>Deletes a preset from the Preset Browser together with its thumbnail.</summary>
