@@ -16,6 +16,7 @@ public sealed class ShareTab(
     PlateRenderer plateRenderer,
     PresetDetailPanel portraitPanel,
     CaptureThumbnailService thumbnails,
+    CaptureService captures,
     ITextureProvider textures,
     ExcelService excel)
 {
@@ -24,6 +25,7 @@ public sealed class ShareTab(
     private const string SavePopup = "Save as preset##ShareSave";
 
     private bool _readOnce;
+    private bool _showPreview;
     private bool _openSave;
     private string _saveName = string.Empty;
     private SharedCode? _saveTarget;
@@ -46,6 +48,14 @@ public sealed class ShareTab(
                 {
                     if (tab)
                         Scroll("Clipboard", DrawClipboard);
+                }
+
+                var flags = _showPreview ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                _showPreview = false;
+                using (var tab = ImRaii.TabItem("Preview", flags))
+                {
+                    if (tab)
+                        Scroll("Preview", DrawCompare);
                 }
 
                 using (var tab = ImRaii.TabItem("Export"))
@@ -84,11 +94,12 @@ public sealed class ShareTab(
             DrawClipboardActions(code);
 
         if (code != null)
-            DrawPreview(code);
+            DrawParts(code);
     }
 
     private void DrawClipboardActions(SharedCode? code)
     {
+        // what's there, as chips on one line
         Ui.Chip("Portrait code", code?.Portrait != null, FontAwesomeIcon.UserCircle);
         ImGui.SameLine(0, 6 * Ui.Scale);
         Ui.Chip("Plate style code", code?.Plate != null, FontAwesomeIcon.IdCard);
@@ -103,23 +114,17 @@ public sealed class ShareTab(
             }, false);
         }
 
-        ImGui.SameLine();
-        ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - 150 * Ui.Scale));
-        if (Ui.Button(FontAwesomeIcon.Sync, "Read again", tooltip: "Reads the clipboard again, for codes copied while the game was in the background."))
-            share.ReadClipboard();
-
         ImGui.Spacing();
 
         if (code == null)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, Ui.Dim))
             using (ImRaii.TextWrapPos(0))
-            {
-                ImGui.TextUnformatted("Copy a portrait code (HTPS) or plate style code (CCTC), the summary or the JSON of a plate on ffxivcharacrad.xyz, " +
-                                      "or a code from Sawoo Plates, and it shows up here with a preview.");
-            }
+                ImGui.TextUnformatted("Copy a portrait code (HTPS), a plate style code (CCTC), or the summary or JSON of a plate on ffxivcharacrad.xyz.");
 
             ImGui.Spacing();
+            DrawReadAgain();
+            ImGui.SameLine();
             if (Ui.Button(FontAwesomeIcon.Globe, "Open ffxivcharacrad.xyz"))
                 Util.OpenLink(Site);
             return;
@@ -127,10 +132,11 @@ public sealed class ShareTab(
 
         var preset = code.Portrait;
         var plate = code.Plate;
-        var previewPreset = preset ?? new PortraitPresetData();
-        Action<PlateDesignData, float> preview = (design, width) => plateRenderer.Draw(design, previewPreset, thumbnails, Guid.Empty, width);
+        var previewPreset = preset ?? captures.Own?.Preset ?? new PortraitPresetData();
+        var imageId = OwnImage;
+        Action<PlateDesignData, float> preview = (design, width) => plateRenderer.Draw(design, previewPreset, thumbnails, imageId, width);
 
-        // --- use all of it
+        // first row: use all of it
         if (preset != null)
         {
             applyControls.DrawPortrait(preset, ImportFlags.All, label: "Apply clipboard portrait");
@@ -151,68 +157,145 @@ public sealed class ShareTab(
             _openSave = true;
         }
 
-        // --- or only some parts: background, frame, accent, pose, lighting... / base plate, borders, frames...
+        // second row: only some parts, the preview, and reading again
         if (preset != null)
         {
             if (Ui.Button(FontAwesomeIcon.ListUl, "Choose portrait parts...", !actions.CanApplyOrOpen,
                     "Pick what to take: background, frame, accent, pose, expression, camera, lighting..."))
                 actions.Apply(preset, ImportFlags.All, choose: true);
-
-            if (plate != null)
-                ImGui.SameLine();
+            ImGui.SameLine();
         }
 
-        if (plate != null && Ui.Button(FontAwesomeIcon.ListUl, "Choose plate parts...", tooltip: "Pick which rows to use: base plate, borders, backing, pattern, frames, accent."))
-            applyControls.ChoosePlateParts(plate, preset, preview, "Clipboard");
+        if (plate != null)
+        {
+            if (Ui.Button(FontAwesomeIcon.ListUl, "Choose plate parts...", tooltip: "Pick which rows to use: base plate, borders, backing, pattern, frames, accent."))
+                applyControls.ChoosePlateParts(plate, preset, preview, "Clipboard");
+            ImGui.SameLine();
+        }
+
+        if (Ui.Button(FontAwesomeIcon.Eye, "Preview", tooltip: "Your plate now next to the same plate with this code."))
+            _showPreview = true;
+
+        ImGui.SameLine();
+        DrawReadAgain();
     }
 
-    /// <summary>How the code looks, and every part in it with whether you have it, like in Recent and Presets.</summary>
-    private void DrawPreview(SharedCode code)
+    private void DrawReadAgain()
+    {
+        if (Ui.Button(FontAwesomeIcon.Sync, "Read again", tooltip: "Reads the clipboard again, for codes copied while the game was in the background."))
+            share.ReadClipboard();
+    }
+
+    /// <summary>Every part in the code with whether you have it, like in Recent and Presets, then camera and lighting.</summary>
+    private void DrawParts(SharedCode code)
     {
         var preset = code.Portrait ?? new PortraitPresetData();
         var hasPortrait = code.Portrait != null;
         var capture = new CapturedPortrait { Preset = preset, Plate = code.Plate, JobId = code.ClassJobId };
 
-        Ui.Section("Preview", code.Plate != null ? "plate design" : "portrait");
+        Ui.Section("Parts", code.Plate != null ? "plate design" : "portrait");
 
         // the job, when a JSON document says it
         if (code.ClassJobId != 0 && excel.TryGetRow<ClassJob>(code.ClassJobId, out var job))
         {
             Ui.JobIcon(textures, code.ClassJobId, ImGui.GetTextLineHeight() * 1.3f);
             ImGui.SameLine(0, 6 * Ui.Scale);
+            ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(job.Name.ExtractText());
         }
 
         plateItems.DrawStatus(capture, includePortrait: hasPortrait);
-
-        ImGui.Spacing();
-
-        var visualWidth = Ui.VisualWidth(code.Plate != null);
-        var roomBeside = hasPortrait && ImGui.GetContentRegionAvail().X - visualWidth - 14 * Ui.Scale >= 260 * Ui.Scale;
-
-        using (ImRaii.Group())
-        {
-            if (code.Plate is { } plate)
-                plateRenderer.DrawFitted(plate, preset, thumbnails, Guid.Empty, visualWidth);
-            else
-                portraitPanel.DrawPortrait(preset, thumbnails, Guid.Empty, visualWidth / 0.6f); // portraits are 3:5
-        }
-
-        if (roomBeside)
-        {
-            ImGui.SameLine(0, 14 * Ui.Scale);
-            using var group = ImRaii.Group();
-            Ui.Section("Camera and lighting");
-            portraitPanel.DrawValues(preset);
-        }
-
         ImGui.Spacing();
         plateItems.Draw(capture, preset, showGearNote: false, includePortrait: hasPortrait);
 
-        if (hasPortrait && !roomBeside)
+        if (hasPortrait)
         {
             Ui.Section("Camera and lighting");
             portraitPanel.DrawValues(preset);
+        }
+
+        ImGui.Dummy(new Vector2(0, 10 * Ui.Scale));
+    }
+
+    /// <summary>Your character, when your own plate was opened once; otherwise an empty portrait slot.</summary>
+    private Guid OwnImage => captures.HasOwnImage ? CaptureService.OwnImageId : Guid.Empty;
+
+    /// <summary>Your plate now, and the same plate with the code on it, side by side and large.</summary>
+    private void DrawCompare()
+    {
+        var code = share.Clipboard;
+        if (code == null)
+        {
+            using (Ui.Card("PreviewEmpty", "Preview", FontAwesomeIcon.Eye, "nothing on the clipboard"))
+            {
+                DrawReadAgain();
+                ImGui.SameLine();
+                if (Ui.Button(FontAwesomeIcon.Globe, "Open ffxivcharacrad.xyz"))
+                    Util.OpenLink(Site);
+            }
+
+            return;
+        }
+
+        var own = captures.Own;
+        var imageId = OwnImage;
+
+        // the code changes the portrait, the plate, or both; whatever it leaves alone stays yours
+        var nowPreset = own?.Preset;
+        var nowPlate = own?.Plate;
+        var newPreset = code.Portrait ?? nowPreset ?? new PortraitPresetData();
+        var newPlate = code.Plate ?? (code.Portrait != null ? nowPlate : null);
+        var showPlates = newPlate != null;
+
+        if (own == null || imageId == Guid.Empty)
+        {
+            using (Ui.Card("PreviewMe", "Your character", FontAwesomeIcon.User, "not loaded yet"))
+            {
+                if (Ui.AccentButton(FontAwesomeIcon.IdCard, "Open my plate", tooltip: "Your character and plate show up in the preview once your plate has been opened."))
+                    share.OpenOwnPlate();
+            }
+        }
+
+        var gap = 16 * Ui.Scale;
+        var avail = ImGui.GetContentRegionAvail().X;
+        var sideBySide = nowPreset != null && (avail - gap) / 2 >= (showPlates ? 360 : 220) * Ui.Scale;
+
+        void Draw(PortraitPresetData preset, PlateDesignData? plate, float width)
+        {
+            if (showPlates && plate != null)
+                plateRenderer.DrawFitted(plate, preset, thumbnails, imageId, width);
+            else
+                portraitPanel.DrawPortrait(preset, thumbnails, imageId, Math.Min(width / 0.6f, 560 * Ui.Scale)); // portraits are 3:5
+        }
+
+        if (nowPreset == null)
+        {
+            Ui.Section("With the code");
+            Draw(newPreset, newPlate, avail);
+            return;
+        }
+
+        if (sideBySide)
+        {
+            using var table = ImRaii.Table("##Compare", 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.NoPadOuterX);
+            if (!table)
+                return;
+
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            Ui.Section("Now");
+            Draw(nowPreset, nowPlate, ImGui.GetContentRegionAvail().X);
+
+            ImGui.TableNextColumn();
+            Ui.Section("With the code");
+            Draw(newPreset, newPlate, ImGui.GetContentRegionAvail().X);
+        }
+        else
+        {
+            Ui.Section("Now");
+            Draw(nowPreset, nowPlate, avail);
+            Ui.Section("With the code");
+            Draw(newPreset, newPlate, avail);
         }
 
         ImGui.Dummy(new Vector2(0, 10 * Ui.Scale));

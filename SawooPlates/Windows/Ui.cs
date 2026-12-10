@@ -201,6 +201,13 @@ public static class Ui
         return clicked && !disabled;
     }
 
+    /// <summary>Full width of an icon-only button, padding included, to place it against the right edge.</summary>
+    public static float IconButtonWidth(FontAwesomeIcon icon)
+    {
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+            return ImGui.CalcTextSize(icon.ToIconString()).X + ImGui.GetStyle().FramePadding.X * 2;
+    }
+
     public static bool IconButton(string id, FontAwesomeIcon icon, string tooltip, bool disabled = false)
     {
         bool clicked;
@@ -345,23 +352,24 @@ public static class Ui
     public static void EmptyState(FontAwesomeIcon icon, string title, string text)
     {
         var avail = ImGui.GetContentRegionAvail();
+        var left = ImGui.GetCursorPosX(); // centered in the space that's left, not from the window's edge
         var wrap = Math.Min(avail.X - 40 * Scale, 360 * Scale);
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, avail.Y * 0.3f));
 
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
             var iconSize = ImGui.CalcTextSize(icon.ToIconString());
-            ImGui.SetCursorPosX((avail.X - iconSize.X) / 2f);
+            ImGui.SetCursorPosX(left + (avail.X - iconSize.X) / 2f);
             ImGui.TextColored(Dim, icon.ToIconString());
         }
 
         ImGui.Spacing();
         var titleSize = ImGui.CalcTextSize(title);
-        ImGui.SetCursorPosX((avail.X - titleSize.X) / 2f);
+        ImGui.SetCursorPosX(left + (avail.X - titleSize.X) / 2f);
         ImGui.TextUnformatted(title);
 
         var textSize = ImGui.CalcTextSize(text, wrapWidth: wrap);
-        ImGui.SetCursorPosX((avail.X - textSize.X) / 2f);
+        ImGui.SetCursorPosX(left + (avail.X - textSize.X) / 2f);
         using (ImRaii.PushColor(ImGuiCol.Text, Dim))
         using (ImRaii.TextWrapPos(ImGui.GetCursorPosX() + wrap))
             ImGui.TextUnformatted(text);

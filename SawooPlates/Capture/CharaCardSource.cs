@@ -52,11 +52,19 @@ public sealed unsafe class CharaCardSource : IDisposable
 
     private void OnPlateShown(AddonEvent type, AddonArgs args)
     {
-        if (!_captureService.Settings.KeepInRecent)
-            return;
-
         // give the agent a moment to finish filling its data
-        _ = _framework.RunOnTick(() => TryCapture(manual: false), TimeSpan.FromMilliseconds(250));
+        _ = _framework.RunOnTick(() =>
+        {
+            // your own plate is always kept for previews; other plates only when Recent keeps them
+            if (IsOwnOpen() || _captureService.Settings.KeepInRecent)
+                TryCapture(manual: false);
+        }, TimeSpan.FromMilliseconds(250));
+    }
+
+    private bool IsOwnOpen()
+    {
+        var contentId = OpenPlateContentId;
+        return contentId != 0 && contentId == _playerState.ContentId;
     }
 
     /// <summary>Content id of the plate that is open right now, or 0.</summary>
@@ -77,10 +85,14 @@ public sealed unsafe class CharaCardSource : IDisposable
             if (!AddonUtil.IsAddonOpen(AddonName) || !TryRead(out var capture))
                 return null;
 
-            if (!manual && capture.ContentId != 0 && capture.ContentId == _playerState.ContentId)
+            var contentId = capture.ContentId;
+            var own = contentId != 0 && contentId == _playerState.ContentId;
+            if (own)
+                _captureService.SetOwn(capture, () => GrabImage(contentId));
+
+            if (!manual && own)
                 return null;
 
-            var contentId = capture.ContentId;
             var entry = _captureService.Add(capture, () => GrabImage(contentId));
 
             // the model (and so the gear list) can finish loading after the plate opens

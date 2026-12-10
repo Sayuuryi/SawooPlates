@@ -102,16 +102,16 @@ public sealed class SettingsTab(
 
         if (Group("Gear and portrait", FontAwesomeIcon.Tshirt))
         {
-            if (pluginInterface.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "Glamourer"))
-            {
-                ImGui.TextColored(Ui.Dim, "Glamourer is on. If it changes your gear, weapon or visor by itself, this warning can show up when nothing is wrong.");
-                ImGui.Spacing();
-            }
+            var glamourer = pluginInterface.InstalledPlugins.Any(p => p.IsLoaded && p.InternalName == "Glamourer");
 
+            // the sub-option sits in the text column, so its box lines up with the label above it
             changed |= DrawBool("NotifyGearChecksumMismatch", ref config.NotifyGearChecksumMismatch, drawAfterDescription: () =>
             {
+                if (glamourer)
+                    ImGui.TextColored(Ui.Dim, "With Glamourer on, gear it changes by itself can also show this message.");
+
+                ImGui.Spacing();
                 using var disabled = ImRaii.Disabled(!config.NotifyGearChecksumMismatch);
-                using var indent = ImRaii.PushIndent();
                 changed |= DrawBool("IgnoreDoHDoL", ref config.IgnoreDoHDoL);
             });
         }
@@ -166,8 +166,10 @@ public sealed class SettingsTab(
         draw.AddRectFilled(pos, pos + new Vector2(size.X * 0.22f, size.Y), U(palette.Sidebar), rounding, ImDrawFlags.RoundCornersLeft);
         var card = pos + new Vector2(size.X * 0.28f, size.Y * 0.52f);
         draw.AddRectFilled(card, card + new Vector2(size.X * 0.64f, size.Y * 0.32f), U(palette.Surface), 4 * ImStyle.Scale);
-        draw.AddCircleFilled(pos + new Vector2(size.X * 0.11f, size.Y * 0.30f), 5 * ImStyle.Scale, U(palette.Accent));
-        draw.AddText(pos + new Vector2(size.X * 0.28f, size.Y * 0.10f), U(palette.Text), palette.Name);
+        // accent dot centered on the name's line
+        var textY = size.Y * 0.10f;
+        draw.AddCircleFilled(pos + new Vector2(size.X * 0.11f, textY + ImGui.GetTextLineHeight() / 2), 5 * ImStyle.Scale, U(palette.Accent));
+        draw.AddText(pos + new Vector2(size.X * 0.28f, textY), U(palette.Text), palette.Name);
 
         var border = selected ? palette.Accent : hovered ? Theme.WithAlpha(palette.Accent, 0.6f) : palette.Border;
         draw.AddRect(pos, pos + size, U(border), rounding, ImDrawFlags.None, selected ? 2.5f * ImStyle.Scale : 1f);
@@ -264,6 +266,8 @@ public sealed class SettingsTab(
 
                 ImGui.TableNextColumn();
 
+                // first line centered on the checkbox
+                ImGui.AlignTextToFramePadding();
                 ImGui.TextWrapped(label);
 
                 if (ImGui.IsItemClicked())

@@ -188,7 +188,7 @@ public static class SharedDocument
     /// The document for a portrait and/or plate design, readable by ffxivcharacrad.xyz.
     /// </summary>
     public static string Write(PortraitPresetData? portrait, PlateDesignData? plate, byte classJobId = 0,
-        ShareNameLookup? names = null, DateTimeOffset? exportedAt = null, string source = DefaultSource)
+        ShareNameLookup? names = null, DateTimeOffset? exportedAt = null, string source = DefaultSource, DecorationComponent? componentOf = null)
     {
         if (portrait == null && plate == null)
             throw new ArgumentException("Nothing to write: no portrait and no plate design.");
@@ -199,9 +199,9 @@ public static class SharedDocument
             ["exportedAt"] = (exportedAt ?? DateTimeOffset.UtcNow).ToString("O", CultureInfo.InvariantCulture),
             ["source"] = source,
             ["htpsCode"] = portrait?.ToExportedString(),
-            ["cctcCode"] = plate == null ? null : PlateStyleCode.ToExportedString(plate),
+            ["cctcCode"] = plate == null ? null : PlateStyleCode.ToExportedString(plate, componentOf),
             ["portrait"] = portrait == null ? null : WritePortrait(portrait, classJobId, names),
-            ["cardStyle"] = plate == null ? null : WriteStyle(plate, names),
+            ["cardStyle"] = plate == null ? null : WriteStyle(plate, names, componentOf),
         };
 
         return root.ToJsonString(WriteOptions);
@@ -265,7 +265,7 @@ public static class SharedDocument
         return portrait;
     }
 
-    private static JsonObject WriteStyle(PlateDesignData plate, ShareNameLookup? names)
+    private static JsonObject WriteStyle(PlateDesignData plate, ShareNameLookup? names, DecorationComponent? componentOf)
     {
         JsonObject Named(ShareName kind, uint id) => new()
         {
@@ -273,7 +273,8 @@ public static class SharedDocument
             ["name"] = (id == 0 ? null : names?.Invoke(kind, id)) ?? string.Empty,
         };
 
-        JsonObject Slot(int slot) => Named(ShareName.PlateDecoration, PlateStyleCode.Slot(plate, slot));
+        var slots = PlateStyleCode.ToSlots(plate, componentOf);
+        JsonObject Slot(int slot) => Named(ShareName.PlateDecoration, slots[slot]);
 
         return new JsonObject
         {

@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.2.0]
+
+### Plate codes
+- Plate style codes keep every decoration: parts after an empty slot (plate frame, accent...) were lost when reading a code
+- Copied plate style codes and JSON put each decoration in the slot of its type, so the site names them right
+- Two plates with the same parts in a different order count as the same design
+
+### Share
+- New Preview tab: your plate now next to the same plate with the code, large, with your character in it
+- Your plate and character are kept each time you open your own Adventurer Plate, for the preview
+- Clipboard tab: buttons in two aligned rows, Read again next to the other actions instead of on its own
+- The Clipboard tab lists the parts, camera and lighting; the picture moved to Preview
+
+### Look
+- Ivory theme is parchment instead of white, with darker text and accent
+- Gear and portrait settings: the sub-option lines up with the option above it, and the Glamourer note sits under the option it's about
+- Checkbox labels are centered on their box
+- Recent: the clear button at the bottom isn't cut off any more, and the count lines up with the sort box
+- Empty lists center their message in the space next to the list
+- Theme swatches: the accent dot lines up with the theme name
+
 ## [1.0.1.0]
 
 ### Look

@@ -44,15 +44,16 @@ public static class Theme
         Dark("Forest", Rgb(160, 204, 104), Rgb(30, 54, 18)),
         Dark("Rose Gold", Rgb(232, 170, 150), Rgb(66, 38, 34)),
         Dark("Slate", Rgb(176, 186, 204), Rgb(30, 36, 46)),
+        // parchment rather than white, so it doesn't glare
         new("Ivory",
-            Background: Rgb(246, 243, 236, 0.98f),
-            Sidebar: Rgb(234, 229, 218),
-            Surface: Rgb(255, 253, 248),
-            SurfaceHovered: Rgb(240, 230, 210),
-            Accent: Rgb(168, 120, 40),
-            Text: Rgb(40, 36, 30),
-            TextMuted: Rgb(120, 112, 100),
-            Border: Rgb(168, 120, 40, 0.30f)),
+            Background: Rgb(224, 216, 200, 0.98f),
+            Sidebar: Rgb(206, 196, 177),
+            Surface: Rgb(235, 228, 214),
+            SurfaceHovered: Rgb(219, 206, 180),
+            Accent: Rgb(146, 98, 28),
+            Text: Rgb(32, 28, 22),
+            TextMuted: Rgb(96, 87, 74),
+            Border: Rgb(146, 98, 28, 0.42f)),
     ];
 
     public static ThemePalette Current { get; private set; } = All[0];

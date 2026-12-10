@@ -101,7 +101,7 @@ public sealed class ShareService(
     public void CopyPortraitCode(PortraitPresetData preset, string? who = null) => actions.CopyCode(preset, who);
 
     public void CopyPlateCode(PlateDesignData plate)
-        => Copy(PlateStyleCode.ToExportedString(plate), "Plate style code copied. Paste it on ffxivcharacrad.xyz or in another Sawoo Plates.");
+        => Copy(PlateStyleCode.ToExportedString(plate, ComponentOf), "Plate style code copied. Paste it on ffxivcharacrad.xyz or in another Sawoo Plates.");
 
     public void CopyDocument(PortraitPresetData? portrait, PlateDesignData? plate, byte jobId = 0)
         => Copy(Document(portrait, plate, jobId), "JSON copied. Paste it on ffxivcharacrad.xyz to fill in a new post.");
@@ -235,7 +235,10 @@ public sealed class ShareService(
     // ---- the document
 
     private string Document(PortraitPresetData? portrait, PlateDesignData? plate, byte jobId)
-        => SharedDocument.Write(portrait, plate, jobId, Name);
+        => SharedDocument.Write(portrait, plate, jobId, Name, componentOf: ComponentOf);
+
+    /// <summary>The type of a plate decoration, so codes keep each one in its own slot.</summary>
+    private byte ComponentOf(ushort id) => excel.TryGetRow<CharaCardDecoration>(id, out var row) ? row.Component : (byte)0;
 
     /// <summary>Game names for the JSON document, in the client's language.</summary>
     private string? Name(ShareName kind, uint id)

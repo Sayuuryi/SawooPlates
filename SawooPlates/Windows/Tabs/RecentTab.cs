@@ -186,13 +186,13 @@ public sealed class RecentTab(
             _sort = (SortMode)sort;
 
         ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Ui.Dim, $"{filtered.Count} of {all.Count}");
 
-        ImGui.SameLine(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX() - ImGui.GetFrameHeight());
-        if (ImGuiComponents.IconButton("##Clear", FontAwesomeIcon.Broom))
+        // against the right edge, with the button's whole width so nothing is cut off
+        ImGui.SameLine(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - Ui.IconButtonWidth(FontAwesomeIcon.Broom));
+        if (Ui.IconButton("Clear", FontAwesomeIcon.Broom, "Empty Recent\nClears your list of recently viewed Adventure Plates. Saved presets stay."))
             _openClearPopup = true;
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Empty Recent\nClears your list of recently viewed Adventure Plates. Saved presets stay.");
     }
 
     private void DrawListRow(CapturedPortrait entry)

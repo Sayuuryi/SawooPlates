@@ -92,8 +92,7 @@ public sealed class PortraitActions(
         if (a == null || b == null)
             return a == b;
 
-        return a.BasePlate == b.BasePlate && a.TopBorder == b.TopBorder && a.BottomBorder == b.BottomBorder
-            && a.InvertPortraitPlacement == b.InvertPortraitPlacement && a.Decorations.SequenceEqual(b.Decorations);
+        return PlateStyleCode.SameDesign(a, b);
     }
 
     /// <summary>True when the Portrait Editor is open and a portrait can be applied to it.</summary>

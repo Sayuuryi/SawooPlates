@@ -14,6 +14,10 @@ namespace SawooPlates.Capture;
 public sealed class CaptureService : IDisposable
 {
     private const string HistoryFile = "history.json";
+    private const string OwnFile = "own-plate.json";
+
+    /// <summary>Image id of your own character, kept without a background so previews can put any background behind it.</summary>
+    public static readonly Guid OwnImageId = new("5a700000-0000-4000-8000-00000000a11e");
 
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly IPluginLog _log;
@@ -57,7 +61,50 @@ public sealed class CaptureService : IDisposable
         _thumbnails = thumbnails;
 
         History = LoadHistory();
+        Own = LoadOwn();
         _pluginInterface.UiBuilder.Draw += ProcessImageRequests;
+    }
+
+    /// <summary>Your own Adventurer Plate as it was last opened, or null when it hasn't been opened yet.</summary>
+    public CapturedPortrait? Own { get; private set; }
+
+    /// <summary>True once a picture of your own character is stored.</summary>
+    public bool HasOwnImage => File.Exists(GetImagePath(OwnImageId));
+
+    /// <summary>Keeps your own plate and character for previews. <paramref name="grabImage"/> runs on the draw thread.</summary>
+    public void SetOwn(CapturedPortrait capture, Func<BgraImage?> grabImage)
+    {
+        Own = capture with { Gear = [], HasImage = false };
+
+        try
+        {
+            var history = new CaptureHistory();
+            history.Add(Own, false, 1);
+            File.WriteAllText(OwnPath, history.ToJson());
+        }
+        catch (Exception ex)
+        {
+            _log.Warning(ex, "Could not save {file}", OwnFile);
+        }
+
+        // no background: the preview draws the background of the code in its place
+        if (_imagesInFlight.TryAdd(OwnImageId, 0))
+            _imageRequests.Enqueue(new ImageRequest(OwnImageId, grabImage, capture.Preset.ToExportedString(), 0, DateTime.UtcNow.AddSeconds(5)));
+    }
+
+    private string OwnPath => Path.Join(_pluginInterface.ConfigDirectory.FullName, OwnFile);
+
+    private CapturedPortrait? LoadOwn()
+    {
+        try
+        {
+            return File.Exists(OwnPath) ? CaptureHistory.FromJson(File.ReadAllText(OwnPath)).Entries.FirstOrDefault() : null;
+        }
+        catch (Exception ex)
+        {
+            _log.Warning(ex, "Could not read {file}", OwnFile);
+            return null;
+        }
     }
 
     public CaptureHistory History { get; }
@@ -143,7 +190,7 @@ public sealed class CaptureService : IDisposable
     /// <summary>The portrait drawn over its BannerBg image, or null when there is no background to add.</summary>
     private BgraImage? AddBackground(BgraImage portrait, uint bannerBg)
     {
-        if (!_excelService.TryGetRow<BannerBg>(bannerBg, out var row) || row.Image == 0
+        if (bannerBg == 0 || !_excelService.TryGetRow<BannerBg>(bannerBg, out var row) || row.Image == 0
             || !_textureProvider.TryGetIconPath((uint)row.Image, out var path)
             || _dataManager.GetFile<TexFile>(path) is not { } tex)
         {

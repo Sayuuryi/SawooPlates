@@ -30,7 +30,7 @@ public class SharedCodeTests
         Assert.Equal(0x0102, BitConverter.ToUInt16(bytes, 7));
         Assert.Equal(7, bytes[9]);
         Assert.Equal(9, bytes[10]);
-        Assert.Equal(5, bytes[11]);
+        Assert.Equal(4, bytes[11]); // up to the last used slot
         Assert.Equal(11, BitConverter.ToUInt16(bytes, 12)); // backing
         Assert.Equal(22, BitConverter.ToUInt16(bytes, 14)); // pattern overlay
         Assert.Equal(33, BitConverter.ToUInt16(bytes, 16)); // portrait frame
@@ -185,5 +185,56 @@ public class SharedCodeTests
         Assert.Equal(2, plate.TopBorder);
         Assert.Equal(6, plate.BottomBorder);
         Assert.Equal(new ushort[] { 4, 5, 7, 8, 0 }, plate.Decorations);
+    }
+
+    [Fact]
+    public void PlateCodeReadsEverySlotWhateverTheCount()
+    {
+        // count says 2, but the parts sit in the portrait frame, plate frame and accent slots
+        var bytes = PlateStyleCode.ToBytes(Plate);
+        bytes[11] = 2;
+        Array.Clear(bytes, 12, 10);
+        BitConverter.TryWriteBytes(bytes.AsSpan(16), (ushort)33);
+        BitConverter.TryWriteBytes(bytes.AsSpan(18), (ushort)44);
+        BitConverter.TryWriteBytes(bytes.AsSpan(20), (ushort)55);
+
+        var plate = PlateStyleCode.FromBytes(bytes)!;
+
+        Assert.Equal(new ushort[] { 0, 0, 33, 44, 55 }, plate.Decorations);
+    }
+
+    [Fact]
+    public void PlateCodePutsEachDecorationInTheSlotOfItsType()
+    {
+        // the game's own order: accent, backing, plate frame
+        var design = new PlateDesignData { BasePlate = 3, Decorations = [55, 11, 44] };
+        byte Component(ushort id) => id switch { 11 => 1, 44 => 4, 55 => 5, _ => 0 };
+
+        var bytes = PlateStyleCode.ToBytes(design, Component);
+
+        Assert.Equal(5, bytes[11]); // up to the accent slot
+        Assert.Equal(11, BitConverter.ToUInt16(bytes, 12)); // backing
+        Assert.Equal(0, BitConverter.ToUInt16(bytes, 14)); // pattern overlay
+        Assert.Equal(0, BitConverter.ToUInt16(bytes, 16)); // portrait frame
+        Assert.Equal(44, BitConverter.ToUInt16(bytes, 18)); // plate frame
+        Assert.Equal(55, BitConverter.ToUInt16(bytes, 20)); // accent
+
+        Assert.True(PlateStyleCode.SameDesign(design, PlateStyleCode.FromBytes(bytes)!));
+    }
+
+    [Fact]
+    public void DocumentNamesEachSlotByType()
+    {
+        var design = new PlateDesignData { BasePlate = 3, Decorations = [55, 11] };
+        byte Component(ushort id) => id == 11 ? (byte)1 : (byte)5;
+
+        var json = SharedDocument.Write(null, design, componentOf: Component);
+        var read = SharedCode.Read(json)!;
+
+        var style = System.Text.Json.Nodes.JsonNode.Parse(json)!["cardStyle"]!;
+        Assert.Equal(11, (int)style["backing"]!["id"]!);
+        Assert.Equal(55, (int)style["accent"]!["id"]!);
+        Assert.Equal(0, (int)style["patternOverlay"]!["id"]!);
+        Assert.Equal(new ushort[] { 11, 0, 0, 0, 55 }, read.Plate!.Decorations);
     }
 }
