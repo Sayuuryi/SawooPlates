@@ -134,4 +134,66 @@ public class CaptureHistoryTests
         Assert.True(loaded.Plate!.InvertPortraitPlacement);
         Assert.Equal(new ushort[] { 1, 2, 3, 4, 5 }, loaded.Plate.Decorations);
     }
+
+    [Fact]
+    public void NewestOnlyKeepsOneEntryPerPlayer()
+    {
+        var history = new CaptureHistory();
+        history.Add(Capture("A", 1), dedupe: true, maxSize: 10, newestOnly: true);
+        history.Add(Capture("B", 1), dedupe: true, maxSize: 10, newestOnly: true);
+        var (_, _, removed) = history.Add(Capture("A", 2), dedupe: true, maxSize: 10, newestOnly: true);
+
+        Assert.Single(removed);
+        Assert.Equal(["A", "B"], history.Entries.Select(e => e.Name));
+        Assert.Equal(2, history.Entries[0].Preset.BannerBg);
+    }
+
+    [Fact]
+    public void SamePlayerByNameAndWorldWhenOneHasNoContentId()
+    {
+        var history = new CaptureHistory();
+        history.Add(Capture("A", 1, contentId: 42), dedupe: true, maxSize: 10, newestOnly: true);
+        history.Add(Capture("a", 2), dedupe: true, maxSize: 10, newestOnly: true);
+
+        Assert.Single(history.Entries);
+    }
+
+    [Fact]
+    public void NewerPortraitKeepsThePlateDesignLastSeen()
+    {
+        var history = new CaptureHistory();
+        var plate = Capture("A", 1);
+        plate.Plate = new PlateDesignData { BasePlate = 5 };
+        history.Add(plate, dedupe: true, maxSize: 10, newestOnly: true);
+        history.Add(Capture("A", 2), dedupe: true, maxSize: 10, newestOnly: true);
+
+        Assert.Equal(5, history.Entries.Single().Plate!.BasePlate);
+    }
+
+    [Fact]
+    public void RemovesEntriesOlderThanTheCutoff()
+    {
+        var history = new CaptureHistory();
+        history.Add(Capture("Old", 1) with { Time = DateTimeOffset.UtcNow.AddDays(-10) }, dedupe: true, maxSize: 10);
+        history.Add(Capture("New", 1), dedupe: true, maxSize: 10);
+
+        var removed = history.RemoveOlderThan(DateTimeOffset.UtcNow.AddDays(-7));
+
+        Assert.Equal("Old", removed.Single().Name);
+        Assert.Equal("New", history.Entries.Single().Name);
+    }
+
+    [Fact]
+    public void KeepNewestPerPlayerCleansAnOldHistory()
+    {
+        var history = new CaptureHistory();
+        history.Add(Capture("A", 1) with { Time = DateTimeOffset.UtcNow.AddHours(-2) }, dedupe: true, maxSize: 10);
+        history.Add(Capture("A", 2) with { Time = DateTimeOffset.UtcNow.AddHours(-1) }, dedupe: true, maxSize: 10);
+        history.Add(Capture("B", 1), dedupe: true, maxSize: 10);
+
+        history.KeepNewestPerPlayer();
+
+        Assert.Equal(2, history.Entries.Count);
+        Assert.Equal(2, history.Entries.Single(e => e.Name == "A").Preset.BannerBg);
+    }
 }

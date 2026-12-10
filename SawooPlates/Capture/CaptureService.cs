@@ -62,6 +62,7 @@ public sealed class CaptureService : IDisposable
 
         History = LoadHistory();
         Own = LoadOwn();
+        TrimHistory();
         _pluginInterface.UiBuilder.Draw += ProcessImageRequests;
     }
 
@@ -128,10 +129,12 @@ public sealed class CaptureService : IDisposable
     /// </summary>
     public CapturedPortrait Add(CapturedPortrait capture, Func<BgraImage?>? grabImage)
     {
-        var (result, entry, removed) = History.Add(capture, true, Settings.MaxHistorySize);
+        var (result, entry, removed) = History.Add(capture, true, Settings.MaxHistorySize, Settings.NewestPerPlayer);
 
         foreach (var old in removed)
             DeleteImage(old.Id);
+
+        RemoveExpired();
 
         if (grabImage != null && (result == AddResult.Added || !entry.HasImage) && _imagesInFlight.TryAdd(entry.Id, 0))
             _imageRequests.Enqueue(new ImageRequest(entry.Id, grabImage, entry.Preset.ToExportedString(), entry.Preset.BannerBg, DateTime.UtcNow.AddSeconds(5)));
@@ -168,13 +171,34 @@ public sealed class CaptureService : IDisposable
         ScheduleSave();
     }
 
-    /// <summary>Applies a changed max history size.</summary>
+    /// <summary>Applies changed Recent settings: size, one entry per player, and how long entries stay.</summary>
     public void TrimHistory()
     {
         foreach (var old in History.Trim(Settings.MaxHistorySize))
             DeleteImage(old.Id);
 
+        if (Settings.NewestPerPlayer)
+        {
+            foreach (var old in History.KeepNewestPerPlayer())
+                DeleteImage(old.Id);
+        }
+
+        RemoveExpired();
         ScheduleSave();
+    }
+
+    /// <summary>Drops entries not seen for longer than the setting allows.</summary>
+    private void RemoveExpired()
+    {
+        if (Settings.MaxAgeDays <= 0)
+            return;
+
+        var removed = History.RemoveOlderThan(DateTimeOffset.UtcNow.AddDays(-Settings.MaxAgeDays));
+        foreach (var old in removed)
+            DeleteImage(old.Id);
+
+        if (removed.Count > 0)
+            ScheduleSave();
     }
 
     public void Notify(string text, NotificationType type = NotificationType.Success)

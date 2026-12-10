@@ -42,6 +42,24 @@ public sealed class SettingsTab(
             changed |= DrawOwnBool("KeepInRecent", ref settings.KeepInRecent);
             changed |= DrawOwnBool("ShowButtons", ref settings.ShowButtons);
 
+            if (DrawBool("NewestPerPlayer", "One entry per player",
+                    "A newer portrait of someone replaces the older one, so Recent lists people rather than every portrait they had.", ref settings.NewestPerPlayer))
+            {
+                captureService.TrimHistory();
+                changed = true;
+            }
+
+            ImGui.Spacing();
+            ImGui.TextUnformatted("Remove players not seen for");
+            ImGui.SetNextItemWidth(220 * ImStyle.Scale);
+            var ageIndex = Math.Max(0, Array.IndexOf(AgeDays, settings.MaxAgeDays));
+            if (ImGui.Combo("##MaxAge", ref ageIndex, AgeLabels, AgeLabels.Length))
+            {
+                settings.MaxAgeDays = AgeDays[ageIndex];
+                captureService.TrimHistory();
+                changed = true;
+            }
+
             ImGui.Spacing();
             ImGui.TextUnformatted(textService.Translate("SawooPlates.Settings.MaxHistorySize.Label"));
             ImGui.SetNextItemWidth(220 * ImStyle.Scale);
@@ -57,6 +75,9 @@ public sealed class SettingsTab(
 
         return changed;
     }
+
+    private static readonly int[] AgeDays = [1, 3, 7, 14, 30, 0];
+    private static readonly string[] AgeLabels = ["1 day", "3 days", "7 days", "14 days", "30 days", "Never remove"];
 
     private bool DrawPortraitEditorSettings()
     {

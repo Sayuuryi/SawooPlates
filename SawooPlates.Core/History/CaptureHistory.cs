@@ -34,18 +34,32 @@ public sealed class CaptureHistory
     }
 
     /// <summary>
+    /// True when two captures are of the same player: by content id when both have one (names can change),
+    /// otherwise by name and world (party and MVP portraits may not carry the content id).
+    /// </summary>
+    public static bool SamePlayer(CapturedPortrait a, CapturedPortrait b)
+    {
+        if (a.ContentId != 0 && b.ContentId != 0)
+            return a.ContentId == b.ContentId;
+
+        return a.WorldId == b.WorldId && string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Adds a capture. With <paramref name="dedupe"/>, an existing entry for the same player and the same
     /// preset bytes is moved to the top (keeping its id and image) instead of adding a new one.
-    /// Returns the entries that were dropped because the history is over <paramref name="maxSize"/>.
+    /// With <paramref name="newestOnly"/>, older entries of the same player with another portrait are dropped.
+    /// Returns the entries that were dropped (older portraits, or over <paramref name="maxSize"/>).
     /// </summary>
-    public (AddResult Result, CapturedPortrait Entry, IReadOnlyList<CapturedPortrait> Removed) Add(CapturedPortrait capture, bool dedupe, int maxSize)
+    public (AddResult Result, CapturedPortrait Entry, IReadOnlyList<CapturedPortrait> Removed) Add(CapturedPortrait capture, bool dedupe, int maxSize,
+        bool newestOnly = false)
     {
         lock (_lock)
         {
             if (dedupe)
             {
                 var bytes = capture.Preset.ToBytes();
-                var index = _entries.FindIndex(e => e.PlayerKey == capture.PlayerKey && e.Preset.ToBytes().AsSpan().SequenceEqual(bytes));
+                var index = _entries.FindIndex(e => SamePlayer(e, capture) && e.Preset.ToBytes().AsSpan().SequenceEqual(bytes));
                 if (index >= 0)
                 {
                     var existing = _entries[index];
@@ -61,12 +75,54 @@ public sealed class CaptureHistory
                     };
                     _entries.RemoveAt(index);
                     _entries.Insert(0, updated);
-                    return (AddResult.Duplicate, updated, []);
+                    return (AddResult.Duplicate, updated, newestOnly ? RemoveOthers(updated) : []);
                 }
             }
 
+            var older = newestOnly ? RemoveOthers(capture) : [];
+
+            // party and MVP portraits don't show the plate: keep the plate design last seen for this player
+            if (capture.Plate == null && older.FirstOrDefault(e => e.Plate != null) is { } withPlate)
+                capture.Plate = withPlate.Plate;
+
             _entries.Insert(0, capture);
-            return (AddResult.Added, capture, Trim(maxSize));
+            return (AddResult.Added, capture, [.. older, .. Trim(maxSize)]);
+        }
+    }
+
+    /// <summary>Drops the other entries of the player in <paramref name="keep"/>.</summary>
+    private List<CapturedPortrait> RemoveOthers(CapturedPortrait keep)
+    {
+        var others = _entries.Where(e => e.Id != keep.Id && SamePlayer(e, keep)).ToList();
+        _entries.RemoveAll(e => e.Id != keep.Id && SamePlayer(e, keep));
+        return others;
+    }
+
+    /// <summary>Drops entries last seen before <paramref name="cutoff"/>.</summary>
+    public IReadOnlyList<CapturedPortrait> RemoveOlderThan(DateTimeOffset cutoff)
+    {
+        lock (_lock)
+        {
+            var old = _entries.Where(e => e.Time < cutoff).ToList();
+            _entries.RemoveAll(e => e.Time < cutoff);
+            return old;
+        }
+    }
+
+    /// <summary>Keeps only the newest entry of each player.</summary>
+    public IReadOnlyList<CapturedPortrait> KeepNewestPerPlayer()
+    {
+        lock (_lock)
+        {
+            var removed = new List<CapturedPortrait>();
+            foreach (var entry in _entries.OrderByDescending(e => e.Time).ToList())
+            {
+                if (!_entries.Contains(entry))
+                    continue;
+                removed.AddRange(RemoveOthers(entry));
+            }
+
+            return removed;
         }
     }
 

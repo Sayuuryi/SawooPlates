@@ -325,7 +325,7 @@ public sealed class PortraitActions(
                 return;
             }
 
-            if (attempt < 3)
+            if (attempt < 4)
             {
                 log.Information("Apply: the editor changed it back, applying again");
                 ApplyNow(preset, flags, pick: false, attempt + 1);
@@ -337,6 +337,8 @@ public sealed class PortraitActions(
             }
         }, TimeSpan.FromMilliseconds(700));
     }
+
+    private static bool Near(HalfVec2 a, HalfVec2 b) => Math.Abs((float)a.X - (float)b.X) < 0.02f && Math.Abs((float)a.Y - (float)b.Y) < 0.02f;
 
     /// <summary>True when the editor shows what was applied (parts that were left out don't count).</summary>
     private bool Took(PortraitPresetData preset, ImportFlags flags, List<string> skipped)
@@ -351,6 +353,11 @@ public sealed class PortraitActions(
                && Same(ImportFlags.BannerDecoration, "accent", preset.BannerDecoration == 0 || now.BannerDecoration == preset.BannerDecoration)
                && Same(ImportFlags.BannerTimeline, "pose", preset.BannerTimeline == 0 || now.BannerTimeline == preset.BannerTimeline)
                && Same(ImportFlags.Expression, "expression", now.Expression == preset.Expression)
+               // a new pose loads its animation a moment later and can start it over, turning the character away from the camera
+               // (checked as "not back at the start", since a playing animation moves on by itself)
+               && Same(ImportFlags.AnimationProgress, "pose", preset.AnimationProgress < 1f || now.AnimationProgress >= 0.5f)
+               && Same(ImportFlags.HeadDirection, string.Empty, Near(now.HeadDirection, preset.HeadDirection))
+               && Same(ImportFlags.EyeDirection, string.Empty, Near(now.EyeDirection, preset.EyeDirection))
                && Same(ImportFlags.CameraZoom, string.Empty, now.CameraZoom == preset.CameraZoom)
                && Same(ImportFlags.ImageRotation, string.Empty, now.ImageRotation == preset.ImageRotation);
     }

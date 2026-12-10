@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Applying portraits
+- After a new pose loads, the plugin checks that the animation didn't start over (which turns the character away from the camera) and applies again if it did; head and eye directions are checked too
+
+### Recent
+- One entry per player: a newer portrait of someone replaces the older one (Settings → Recent, on by default)
+- Players not seen for 7 days leave Recent; 1, 3, 7, 14, 30 days or never in Settings → Recent
+- A player is recognized by name and world when a portrait screen doesn't give the content id, so the same person from a plate and from a party list is one entry
+- A party or MVP portrait keeps the plate design last seen for that player
+
 ## [1.0.5.0]
 
 ### Poses
