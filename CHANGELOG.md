@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.6.0]
+
 ### Applying portraits
 - After a new pose loads, the plugin checks that the animation didn't start over (which turns the character away from the camera) and applies again if it did; head and eye directions are checked too
 
